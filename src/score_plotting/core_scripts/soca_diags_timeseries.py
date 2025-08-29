@@ -32,7 +32,7 @@ def extract_unique_stats(strings):
     return unique_positions
 
 def get_data_frame(experiment_list,
-                   array_metric_list,
+                   metric_list,
                    start_date='1979-01-01 00:00:00',
                    stop_date='2026-01-01 00:00:00'):
     """request from the score-db application experiment data
@@ -52,7 +52,7 @@ def get_data_frame(experiment_list,
                 },
                 'metric_types': {
                     'name': {
-                        'exact': array_metric_list
+                        'exact': metric_list
                     },
                 },
                 'regions': {
