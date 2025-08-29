@@ -36,11 +36,11 @@ def config():
                          'style_lib'),
         'config_file': [mpl_style_sheet],
         'output_path': args.figure_output_path,
-        'experiment_list': ['3dvar_coupledreanl_scoutrun_1979streamv1_test'
+        'experiment_list': ['3dvar_coupledreanl_scoutrun_1979streamv1_test1'
                          ],
         
         'experiment_plot_dict': {
-            '3dvar_coupledreanl_scoutrun_1979streamv1_test' : {
+            '3dvar_coupledreanl_scoutrun_1979streamv1_test1' : {
                 'color' : '#003087',
                 'ls': '-',
                 'lw': 1.25
@@ -56,7 +56,7 @@ def config():
     could this be done by string matching for the std/bias etc part? we could
     have a basic friendly dict for that
     '''
-    friendly_names_dict={"3dvar_coupledreanl_scoutrun_1979streamv1_test": "weakly coupled scout (3DVar)",
+    friendly_names_dict={"3dvar_coupledreanl_scoutrun_1979streamv1_test1": "weakly coupled scout (3DVar)",
                          "osd": "ocean station data (OSD)",
                          "xbt": "expendable bathythermograph (XBT)",
                          "ctd": "conductivity-temperature-depth (CTD)",
@@ -621,12 +621,8 @@ def prun(experiment_list=None, sensor_list=None, variable_list=None, start_date=
         data_frame_parts_dict = dict()
 
         for var in variable_list:
-            if var == 'waterTemperature':
-                data_frame_parts_dict[var] = global_data_frame[
-                    global_data_frame['metric_type'] == 'water temperature']
-            else:
-                data_frame_parts_dict[var] = global_data_frame[
-                    global_data_frame['metric_type'] == var]
+            data_frame_parts_dict[var] = global_data_frame[
+                global_data_frame['metric_type'] == var]
 
     else:
         data_frame_parts_dict = None
