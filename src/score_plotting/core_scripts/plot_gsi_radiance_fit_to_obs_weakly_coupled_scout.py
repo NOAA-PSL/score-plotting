@@ -9,11 +9,12 @@ from score_plotting.core_scripts import plot_gsi_radiance_fit_to_obs
 def main():
     plot_gsi_radiance_fit_to_obs.prun(
         experiment_list=[
-            'NASA_GEOSIT_GSISTATS',
-            'GDAS',
-            'replay_observer_diagnostic_v1',
+            #'NASA_GEOSIT_GSISTATS',
+            #'GDAS',
+            #'replay_observer_diagnostic_v1',
             'scout_run_v1',
-            '3dvar_coupledreanl_scoutrun_1979streamv1_test'
+            '3dvar_coupledreanl_scoutrun_1979streamv1_test1',
+            '3dvar_coupledreanl_scoutrun_v1_test1'
         ],
         start_date='1978-10-01 00:00:00',
         stop_date='1979-09-30 23:59:59'
