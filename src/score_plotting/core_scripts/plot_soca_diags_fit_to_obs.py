@@ -21,14 +21,15 @@ from score_plotting.core_scripts import satellite_names
 HOURS_PER_DAY = 24. # hours
 DATE_FORMAT = '%Y-%m-%d %H:%M:%S'
 
-def align_to_time_domain(timeseries, time_domain, da_cycle):
+def align_to_time_domain(timeseries, time_domain, da_cycle, how='mean'):
     """Place a timeseries on the DA cycle grid of time_domain.
 
     Each valid time is moved to the nearest grid time, so records valid at
     the cycle time (e.g. 12Z) and records valid at the median observation
     time (e.g. 10:41) are plotted alike. Values that fall on the same grid
-    time are averaged; grid times without data are NaN, which breaks the
-    lines. Valid times more than half a cycle outside time_domain are dropped.
+    time (e.g. four 6-hourly records with a 24 h da_cycle) are averaged, or
+    summed if how is 'sum' (for observation counts); grid times without data
+    are NaN, which breaks the lines. Valid times more than half a cycle outside time_domain are dropped.
     """
     grid = time_domain.index
     if timeseries.empty or grid.empty:
@@ -39,7 +40,14 @@ def align_to_time_domain(timeseries, time_domain, da_cycle):
         times = times.tz_convert(None)
     ncycles = np.floor((times - grid[0]) / cycle + 0.5)
     cycle_times = grid[0] + pd.to_timedelta(ncycles * da_cycle, unit='h')
-    return timeseries.astype(float).groupby(cycle_times).mean().reindex(grid)
+    grouped = timeseries.astype(float).groupby(cycle_times)
+    if how == 'sum':
+        aligned = grouped.sum(min_count=1)
+    elif how == 'mean':
+        aligned = grouped.mean()
+    else:
+        raise ValueError(f"how must be 'mean' or 'sum', not {how!r}")
+    return aligned.reindex(grid)
 
 def config():
     """Add experiment name entries to experiment_list and
@@ -285,8 +293,9 @@ class SOCADiagsFit2ObsFig(object):
             )
         )
     
-    def align_to_time_domain(self, timeseries):
-        return align_to_time_domain(timeseries, self.time_domain, self.da_cycle)
+    def align_to_time_domain(self, timeseries, how='mean'):
+        return align_to_time_domain(timeseries, self.time_domain, self.da_cycle,
+                                    how=how)
 
     def build_timeseries(self, interactive_figure=False, ncols=3,
                          da_cycle = 6., # hours
@@ -526,7 +535,7 @@ class SOCADiagsFit2ObsFig(object):
                         bias_timeseries = self.align_to_time_domain(bias_timeseries)
                         std_timeseries = self.align_to_time_domain(std_timeseries)
                         nobs_used_timeseries = self.align_to_time_domain(
-                            nobs_used_timeseries)
+                            nobs_used_timeseries, how='sum')
 
                         standard_errs = std_timeseries / np.sqrt(nobs_used_timeseries)
                         
@@ -638,7 +647,7 @@ class SOCADiagsFit2ObsFig(object):
                         ).astype(float)
 
                         nobs_used_timeseries = self.align_to_time_domain(
-                            nobs_used_timeseries)
+                            nobs_used_timeseries, how='sum')
                         
                         nobs_used_smooth = nobs_used_timeseries.rolling(
                             window=self.window_size,
