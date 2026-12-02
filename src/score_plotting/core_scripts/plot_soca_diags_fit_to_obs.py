@@ -155,7 +155,7 @@ def config():
                          
     return(config_dict, friendly_names_dict)
     
-def parse_arguments():
+def parse_arguments(default_da_cycle=24.):
     parser = argparse.ArgumentParser(
         description='Script to create SOCA diagnostics timeseries figures for '
                     'ocean monitoring')
@@ -180,9 +180,9 @@ def parse_arguments():
     parser.add_argument('--soca_stage', type=int, default=1,
                         help='SOCA analysis iteration (1==ombg, 2==oman)')
                         
-    # Add DA cycle as an argument (optional, default to 6.0)
-    parser.add_argument('--da_cycle', type=float, default=24.,
-                        help='The DA cycle duration in hours (default: 6.0)')
+    # Add DA cycle as an argument
+    parser.add_argument('--da_cycle', type=float, default=default_da_cycle,
+                        help='The DA cycle duration in hours (default: 6 for SST, 24 otherwise)')
     
     # Add days to smooth as an argument (optional, default to 8.0)
     parser.add_argument('--days_to_smooth', type=float, default=8.,
@@ -683,8 +683,8 @@ class SOCADiagsFit2ObsFig(object):
                             zorder=3
                         )       
 
-def prun(experiment_list=None, sensor_list=None, variable_list=None, start_date=None, stop_date=None, region=None):
-    args = parse_arguments()
+def prun(experiment_list=None, sensor_list=None, variable_list=None, start_date=None, stop_date=None, region=None, da_cycle=24.):
+    args = parse_arguments(default_da_cycle=da_cycle)
     soca_stage = args.soca_stage
     
     # Initialize MPI
@@ -801,6 +801,7 @@ def main(start_date=None, stop_date=None):
     """
     prun(sensor_list=['multiple','avhrr', 'viirs'],
          variable_list=['seaSurfaceTemperature'],
+         da_cycle=6.,
          start_date=start_date,
          stop_date=stop_date)
     prun(sensor_list=['amsr2', 'ssmis'],
