@@ -19,6 +19,35 @@ from score_plotting.core_scripts import soca_diags_timeseries
 from score_plotting.core_scripts import satellite_names
 
 HOURS_PER_DAY = 24. # hours
+DATE_FORMAT = '%Y-%m-%d %H:%M:%S'
+
+def align_to_time_domain(timeseries, time_domain, da_cycle, how='mean'):
+    """Place a timeseries on the DA cycle grid of time_domain.
+
+    Each valid time is moved to the nearest grid time, so records valid at
+    the cycle time (e.g. 12Z) and records valid at the median observation
+    time (e.g. 10:41) are plotted alike. Values that fall on the same grid
+    time (e.g. four 6-hourly records with a 24 h da_cycle) are averaged, or
+    summed if how is 'sum' (for observation counts); grid times without data
+    are NaN, which breaks the lines. Valid times more than half a cycle outside time_domain are dropped.
+    """
+    grid = time_domain.index
+    if timeseries.empty or grid.empty:
+        return pd.Series(np.nan, index=grid)
+    cycle = pd.Timedelta(hours=da_cycle)
+    times = pd.DatetimeIndex(timeseries.index)
+    if times.tz is not None:
+        times = times.tz_convert(None)
+    ncycles = np.floor((times - grid[0]) / cycle + 0.5)
+    cycle_times = grid[0] + pd.to_timedelta(ncycles * da_cycle, unit='h')
+    grouped = timeseries.astype(float).groupby(cycle_times)
+    if how == 'sum':
+        aligned = grouped.sum(min_count=1)
+    elif how == 'mean':
+        aligned = grouped.mean()
+    else:
+        raise ValueError(f"how must be 'mean' or 'sum', not {how!r}")
+    return aligned.reindex(grid)
 
 def config():
     """Add experiment name entries to experiment_list and
@@ -99,7 +128,7 @@ def config():
         'units': {'seaSurfaceTemperature': r'$^{\circ}$C',
                   'seaIceFraction': 'unitless'},
         #'variable_list': ['waterTemperature'],
-        'start_date': '1978-10-01 00:00:00',
+        'start_date': '1978-10-01 12:00:00', # first DA cycle of the time grid
         'stop_date': '2026-09-30 23:59:59',
     }
     
@@ -126,7 +155,7 @@ def config():
                          
     return(config_dict, friendly_names_dict)
     
-def parse_arguments():
+def parse_arguments(default_da_cycle=24.):
     parser = argparse.ArgumentParser(
         description='Script to create SOCA diagnostics timeseries figures for '
                     'ocean monitoring')
@@ -151,9 +180,9 @@ def parse_arguments():
     parser.add_argument('--soca_stage', type=int, default=1,
                         help='SOCA analysis iteration (1==ombg, 2==oman)')
                         
-    # Add DA cycle as an argument (optional, default to 6.0)
-    parser.add_argument('--da_cycle', type=float, default=24.,
-                        help='The DA cycle duration in hours (default: 6.0)')
+    # Add DA cycle as an argument
+    parser.add_argument('--da_cycle', type=float, default=default_da_cycle,
+                        help='The DA cycle duration in hours (default: 6 for SST, 24 otherwise)')
     
     # Add days to smooth as an argument (optional, default to 8.0)
     parser.add_argument('--days_to_smooth', type=float, default=8.,
@@ -264,6 +293,10 @@ class SOCADiagsFit2ObsFig(object):
             )
         )
     
+    def align_to_time_domain(self, timeseries, how='mean'):
+        return align_to_time_domain(timeseries, self.time_domain, self.da_cycle,
+                                    how=how)
+
     def build_timeseries(self, interactive_figure=False, ncols=3,
                          da_cycle = 6., # hours
                          days_to_smooth = 1., # days
@@ -499,11 +532,12 @@ class SOCADiagsFit2ObsFig(object):
                                 f'count_{variable}_{sat_level}_{self.group}'][sensor]
                         ).astype(float)
 
-                        standard_errs = std_timeseries / np.sqrt(nobs_used_timeseries)
+                        bias_timeseries = self.align_to_time_domain(bias_timeseries)
+                        std_timeseries = self.align_to_time_domain(std_timeseries)
+                        nobs_used_timeseries = self.align_to_time_domain(
+                            nobs_used_timeseries, how='sum')
 
-                        bias_timeseries = bias_timeseries.combine_first(
-                            self.time_domain
-                        )
+                        standard_errs = std_timeseries / np.sqrt(nobs_used_timeseries)
                         
                         mean_values_smooth = bias_timeseries.rolling(
                             window=self.window_size,
@@ -512,12 +546,8 @@ class SOCADiagsFit2ObsFig(object):
                             #win_type='triang'
                         ).mean()
                         
-                        yerr_bot = (
-                            bias_timeseries - standard_errs
-                        ).combine_first(self.time_domain)
-                        yerr_top = (
-                            bias_timeseries + standard_errs
-                        ).combine_first(self.time_domain)
+                        yerr_bot = bias_timeseries - standard_errs
+                        yerr_top = bias_timeseries + standard_errs
                         
                         self.axes[axes_row, 0].fill_between(
                             yerr_bot.index,
@@ -572,9 +602,7 @@ class SOCADiagsFit2ObsFig(object):
                             initial=self.max_yerr
                         )
                         
-                        rmse_timeseries = rmse_timeseries.combine_first(
-                            self.time_domain
-                        )
+                        rmse_timeseries = self.align_to_time_domain(rmse_timeseries)
                         
                         rmse_values_smooth = rmse_timeseries.rolling(
                             window=self.window_size,
@@ -618,9 +646,8 @@ class SOCADiagsFit2ObsFig(object):
                             index=timeseries_data.timestamp_dict[stat_label][sensor]
                         ).astype(float)
 
-                        nobs_used_timeseries = nobs_used_timeseries.combine_first(
-                            self.time_domain
-                        )
+                        nobs_used_timeseries = self.align_to_time_domain(
+                            nobs_used_timeseries, how='sum')
                         
                         nobs_used_smooth = nobs_used_timeseries.rolling(
                             window=self.window_size,
@@ -656,8 +683,8 @@ class SOCADiagsFit2ObsFig(object):
                             zorder=3
                         )       
 
-def prun(experiment_list=None, sensor_list=None, variable_list=None, start_date=None, stop_date=None, region=None):
-    args = parse_arguments()
+def prun(experiment_list=None, sensor_list=None, variable_list=None, start_date=None, stop_date=None, region=None, da_cycle=24.):
+    args = parse_arguments(default_da_cycle=da_cycle)
     soca_stage = args.soca_stage
     
     # Initialize MPI
@@ -698,13 +725,16 @@ def prun(experiment_list=None, sensor_list=None, variable_list=None, start_date=
             
     # Rank 0 prepares the data
     if rank == 0:
+        # records valid within half a DA cycle of start_date or stop_date
+        # belong to the first or last plotted cycle
+        half_cycle = pd.Timedelta(hours=0.5 * args.da_cycle)
         global_data_frame = get_data_frame(
             experiment_list,
             sensor_list,
             variable_list,
             region=region,
-            start_date=start_date,
-            stop_date=stop_date,
+            start_date=(pd.Timestamp(start_date) - half_cycle).strftime(DATE_FORMAT),
+            stop_date=(pd.Timestamp(stop_date) + half_cycle).strftime(DATE_FORMAT),
             soca_it=soca_stage)
 
         # Split the data by variable (one part per variable)
@@ -771,6 +801,7 @@ def main(start_date=None, stop_date=None):
     """
     prun(sensor_list=['multiple','avhrr', 'viirs'],
          variable_list=['seaSurfaceTemperature'],
+         da_cycle=6.,
          start_date=start_date,
          stop_date=stop_date)
     prun(sensor_list=['amsr2', 'ssmis'],
