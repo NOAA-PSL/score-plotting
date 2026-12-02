@@ -69,6 +69,7 @@ def config():
         'experiment_list': [
             'replay_observer_diagnostic_v1.1',
             '3dvar_coupledreanl_scoutrun_v2',
+            '3dvar_coupledreanl_scoutrun_v2_osst',
             '3dvar_coupledreanl_scoutrun_sfs',
             '3dvar_coupledreanl_scoutrun_sfsv3'
                          ],
@@ -101,6 +102,15 @@ def config():
             'lw': 0.5,
             'ls2': '--',
             'zorder':2
+            },
+        '3dvar_coupledreanl_scoutrun_v2_osst' : {
+            'color' : 'orange',
+            'color2': '#9b8d62',
+            'marker': '+',
+            'ls': '-',
+            'lw': 0.5,
+            'ls2': '--',
+            'zorder':3
             },
         '3dvar_coupledreanl_scoutrun_sfs' : {
             'color' : 'orange',
@@ -139,6 +149,7 @@ def config():
     friendly_names_dict={"3dvar_coupledreanl_scoutrun_1979streamv1_test1": "weakly coupled 1979stream (3DVar)",
                          '3dvar_coupledreanl_scoutrun_v1_test1': "weakly coupled scout (3DVar)",
                          '3dvar_coupledreanl_scoutrun_v2': 'scout-2',
+                         '3dvar_coupledreanl_scoutrun_v2_osst': 'scout-2-osst',
                          "replay_observer_diagnostic_v1.1": "Replay",
                          "osd": "ocean station data (OSD)",
                          "xbt": "expendable bathythermograph (XBT)",
