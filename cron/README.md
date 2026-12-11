@@ -63,7 +63,6 @@ Settings are at the top of `cron/crontab`; change them with `cron/install.sh --s
 |---|---|---|
 | `SCORE_PLOTTING` | set by `install.sh` | this checkout; its code runs the jobs |
 | `SCORE_PLOTTING_ENV` | `darr_score_sqlalchemy1_dev_env` | micromamba environment of every batch job |
-| `SCORE_PLOTTING_PYTHON` | that environment's python | file count and increment scripts |
 | `SCORE_PLOTTING_RESULTS` | `/media/darr/results` | figures in `figures/`, logs in `logs/` |
 | `SCORE_PLOTTING_SBATCH_OPTIONS` | none | extra sbatch options for every job, e.g. `--mail-type=FAIL --mail-user=you@noaa.gov` |
 | `SCORE_PLOTTING_LOG_DAYS` | 60 | days to keep batch job logs |
@@ -82,8 +81,8 @@ can make test figures elsewhere with, for example,
 |---|---|---|
 | 00:00 | `plot_gsi_radiance_fit_to_obs_daily_update` | radiance figures, every stream |
 | 05:30 | `plot_gdas_ocean_diags_fit_to_obs` | SST and sea-ice figures, every stream |
-| 06:05 | `plot_file_counts.py` (on this host) | replay file counts |
-| 06:25 | `plot_increments.py` (on this host) | replay increments |
+| 06:05 | `plot_replay_file_counts` | replay file counts (log: `logs/output_count`) |
+| 06:25 | `plot_replay_increments` | replay increments (log: `logs/output_inc`) |
 | 07:15 | `plot_obs_usage_dashboard` (new) | obs usage dashboards (score-monitoring #39) |
 | 09:00 | `make_scout_movies` | scout map movies |
 | 11:00 | `plot_gsi_conv_fit_to_obs` | conventional-obs figures, every stream |
@@ -97,8 +96,8 @@ Slurm jobs are submitted with `cron/submit.sh JOB`, which:
   `SCORE_PLOTTING_LOG_DAYS`; `submit.log` there lists every submission;
 - prints nothing when it submits, so cron only mails problems.
 
-The file count and increment scripts run under `flock -n`, so a run is skipped
-if the previous one has not finished.
+Every job, including replay file counts and increments (which used to run on
+the login node), runs on a compute node through Slurm.
 
 To add a job, add a batch script and one `cron/submit.sh` line; to add a
 stream or change figure dates, edit `src/score_plotting/plot_config.yaml`
