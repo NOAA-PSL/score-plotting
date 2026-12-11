@@ -30,6 +30,7 @@ import pandas as pd
 from mpi4py import MPI
 
 from score_plotting.core_scripts import gsistats_conv_timeseries
+from score_plotting.core_scripts import plot_config
 
 HOURS_PER_DAY = 24. # hours
 P_TEST_LEVEL = 0.01
@@ -217,7 +218,7 @@ def config():
             '3dvar_coupledreanl_scoutrun_sfsv3': "SFSv0.3"
                          }
                          
-    return(config_dict, friendly_names_dict)
+    return plot_config.add_experiments(config_dict, friendly_names_dict, 'conv')
     
 def parse_arguments():
     """Parse the command-line arguments of the conventional-observation figures.
