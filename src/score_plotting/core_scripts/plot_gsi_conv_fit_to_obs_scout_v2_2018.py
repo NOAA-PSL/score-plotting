@@ -1,13 +1,13 @@
 #!/usr/bin/env python
 
-""" wrapper to call plot_gsi_radiance_fit_to_obs figure
-generation for a subset of sensors for the replay overlap experiment
+""" wrapper to make the 'conv' figures for stream 2018;
+dates are set in src/score_plotting/plot_config.yaml
 """
 
-from score_plotting.core_scripts import plot_gsi_conv_fit_to_obs_scout_v2
+from score_plotting.core_scripts import plot_stream
 
 def main():
-    plot_gsi_conv_fit_to_obs_scout_v2.run(start_date='2017-10-01 00:00:00', stop_date='2022-10-01 00:00:00')
+    plot_stream.run('conv', '2018')
 
 if __name__=='__main__':
     main()

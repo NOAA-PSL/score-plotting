@@ -16,6 +16,7 @@ import pandas as pd
 from mpi4py import MPI
 
 from score_plotting.core_scripts import soca_diags_timeseries
+from score_plotting.core_scripts import plot_config
 from score_plotting.core_scripts import satellite_names
 
 HOURS_PER_DAY = 24. # hours
@@ -164,7 +165,7 @@ def config():
                          "3dvar_coupledreanl_scoutrun_sfsv3": 'SFSv0.3',
                          }
                          
-    return(config_dict, friendly_names_dict)
+    return plot_config.add_experiments(config_dict, friendly_names_dict, 'soca')
     
 def parse_arguments(default_da_cycle=24.):
     parser = argparse.ArgumentParser(

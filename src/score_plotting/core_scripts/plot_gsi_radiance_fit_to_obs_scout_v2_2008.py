@@ -1,16 +1,13 @@
 #!/usr/bin/env python
 
-""" wrapper to call plot_gsi_radiance_fit_to_obs figure
-generation for a subset of sensors for the replay overlap experiment
+""" wrapper to make the 'radiance' figures for stream 2008;
+dates are set in src/score_plotting/plot_config.yaml
 """
 
-from score_plotting.core_scripts import plot_gsi_radiance_fit_to_obs
+from score_plotting.core_scripts import plot_stream
 
 def main():
-    plot_gsi_radiance_fit_to_obs.prun(
-        start_date='2007-10-01 00:00:00',
-        stop_date='2009-10-01 00:00:00'
-    )
+    plot_stream.run('radiance', '2008')
 
 if __name__=='__main__':
     main()

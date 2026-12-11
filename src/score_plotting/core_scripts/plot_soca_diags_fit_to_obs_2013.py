@@ -1,10 +1,13 @@
 #!/usr/bin/env python
 
-from score_plotting.core_scripts import plot_soca_diags_fit_to_obs 
+""" wrapper to make the 'soca' figures for stream 2013;
+dates are set in src/score_plotting/plot_config.yaml
+"""
+
+from score_plotting.core_scripts import plot_stream
 
 def main():
-    plot_soca_diags_fit_to_obs.main(start_date='2012-10-01 12:00:00',
-                                    stop_date='2017-10-01 12:00:00')
+    plot_stream.run('soca', '2013')
 
 if __name__=='__main__':
     main()
