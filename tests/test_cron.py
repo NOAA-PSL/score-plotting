@@ -12,6 +12,7 @@ from score_plotting.core_scripts import plot_stream, scout_movies
 
 REPO = Path(__file__).resolve().parents[1]
 SUBMIT = REPO / 'cron' / 'submit.sh'
+INSTALL = REPO / 'cron' / 'install.sh'
 
 
 def write_script(path, text):
@@ -26,7 +27,9 @@ def slurm(tmp_path):
     bin_dir.mkdir()
     calls = tmp_path / 'calls'
     write_script(bin_dir / 'squeue', f'echo "squeue $*" >> {calls}\nprintf "%s" "$SQUEUE_OUT"\n')
-    write_script(bin_dir / 'sbatch', f'echo "sbatch $* (cwd $PWD)" >> {calls}\necho "4242;cluster"\n')
+    write_script(bin_dir / 'sbatch', f'echo "sbatch $* (cwd $PWD)" >> {calls}\n'
+                                     f'echo "job env SCORE_PLOTTING=$SCORE_PLOTTING" >> {calls}\n'
+                                     'echo "4242;cluster"\n')
     env = dict(os.environ, PATH=f'{bin_dir}:{os.environ["PATH"]}', USER='tester',
                SCORE_PLOTTING_RESULTS=str(tmp_path / 'results'), SQUEUE_OUT='',
                SCORE_PLOTTING_SBATCH_OPTIONS='')
@@ -50,6 +53,7 @@ def test_submit_is_quiet_logs_and_runs_from_log_dir(slurm):
     script = REPO / 'batch_scripts' / 'plot_gdas_ocean_diags_fit_to_obs.sbatch'
     assert result.calls[1] == (f'sbatch --parsable --mail-type=FAIL --partition=batch {script} '
                                f'(cwd {slurm.log_dir})')
+    assert result.calls[2] == f'job env SCORE_PLOTTING={REPO}'
     assert 'submitted job 4242' in (slurm.log_dir / 'submit.log').read_text()
 
 
@@ -91,9 +95,10 @@ def test_crontab_jobs_exist_and_keep_their_times():
             jobs[match.group(1)] = (int(hour), int(minute))
             assert (REPO / 'batch_scripts' / f'{match.group(1)}.sbatch').is_file(), line
         else:
-            script = re.search(r'core_scripts/(\w+)\.py', line).group(1)
+            script = re.search(r'-m score_plotting\.core_scripts\.(\w+) ', line).group(1)
             jobs[script] = (int(hour), int(minute))
             assert (REPO / 'src' / 'score_plotting' / 'core_scripts' / f'{script}.py').is_file()
+            assert 'PYTHONPATH=$SCORE_PLOTTING/src' in line
     assert jobs == {
         'plot_gsi_conv_fit_to_obs': (11, 0),
         'plot_gsi_radiance_fit_to_obs_daily_update': (0, 0),
@@ -195,3 +200,68 @@ def test_obs_usage_runs_from_the_command_line(dashboard, monkeypatch):
     monkeypatch.setattr(sys, 'argv', ['plot_stream', 'obs_usage', 'overlap', '/out/x'])
     plot_stream.main()
     assert len(log.read_text().splitlines()) == 2
+
+
+@pytest.fixture
+def crontab(tmp_path):
+    """Stand-in crontab command keeping the installed crontab in a file."""
+    bin_dir = tmp_path / 'cronbin'
+    bin_dir.mkdir()
+    store = tmp_path / 'installed'
+    write_script(bin_dir / 'crontab',
+                 f'if [ "$1" = -l ]; then [ -f {store} ] || exit 1; cat {store}; '
+                 f'else cat "$1" > {store}; fi\n')
+    env = dict(os.environ, PATH=f'{bin_dir}:{os.environ["PATH"]}', HOME=str(tmp_path),
+               XDG_STATE_HOME=str(tmp_path / 'state'))
+
+    def run(*args):
+        return subprocess.run(['bash', str(INSTALL), *args], env=env, capture_output=True,
+                              text=True, timeout=30)
+
+    run.store = store
+    return run
+
+
+def blocks(text):
+    return re.findall(r'^# BEGIN score-plotting (\S+)$', text, re.M)
+
+
+def test_install_adds_a_named_block_and_keeps_other_lines(crontab):
+    crontab.store.write_text('0 1 * * * echo other job\n')
+    result = crontab('--name', 'beta', '--set',
+                     'SCORE_MONITORING_DIR=/media/darr/src/score-monitor-beta')
+    assert result.returncode == 0, result.stderr
+    text = crontab.store.read_text()
+    assert text.startswith('0 1 * * * echo other job\n')
+    assert blocks(text) == ['beta']
+    assert f'\nSCORE_PLOTTING={REPO}\n' in text
+    assert '\nSCORE_MONITORING_DIR=/media/darr/src/score-monitor-beta\n' in text
+    assert 'score-monitoring\n' not in text
+    assert text.rstrip().endswith('# END score-plotting beta')
+    assert len(list((crontab.store.parent / 'state' / 'score-plotting').iterdir())) == 1
+
+
+def test_reinstall_replaces_only_its_block(crontab):
+    assert crontab('--name', 'production').returncode == 0
+    assert crontab('--name', 'beta').returncode == 0
+    assert crontab('--name', 'beta', '--set', 'MAILTO=').returncode == 0
+    text = crontab.store.read_text()
+    assert blocks(text) == ['production', 'beta']
+    assert text.count('\nMAILTO=\n') == 1
+    assert crontab('--name', 'beta', '--remove').returncode == 0
+    assert blocks(crontab.store.read_text()) == ['production']
+
+
+def test_install_warns_about_jobs_scheduled_outside_the_block(crontab):
+    crontab.store.write_text('0 11 * * * sbatch /media/darr/src/score-plot/batch_scripts/'
+                             'plot_gsi_conv_fit_to_obs.sbatch\n')
+    result = crontab('-n', '--name', 'beta')
+    assert result.returncode == 0
+    assert 'plot_gsi_conv_fit_to_obs is also scheduled outside this block' in result.stderr
+    assert 'Dry run' in result.stdout and 'BEGIN' not in crontab.store.read_text()
+
+
+def test_install_rejects_bad_settings(crontab):
+    assert crontab('--set', 'lower=x').returncode == 1
+    assert crontab('--name', 'a b').returncode == 1
+    assert not crontab.store.exists()

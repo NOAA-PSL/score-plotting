@@ -1,22 +1,56 @@
 # Scheduled jobs (cron)
 
-`cron/crontab` is the production schedule. Keep it in git and install it from
-here, so changes are reviewed and the running crontab can always be restored:
+`cron/crontab` is the schedule. Keep it in git and install it with
+`cron/install.sh`, which adds it to your crontab as a named block
+(`# BEGIN score-plotting NAME` ... `# END score-plotting NAME`) and leaves every
+other line alone. Each checkout (e.g. production and a beta test) can have its
+own block; the jobs in a block run that checkout's code.
 
 ```sh
-crontab -l > ~/crontab.backup.$(date +%Y%m%d)   # keep the current one
-crontab cron/crontab                              # install
-crontab -l                                        # check
+cron/install.sh -n                       # dry run: show the changes
+cron/install.sh                          # install (block name: the checkout's directory name)
+cron/install.sh --set MAILTO=you@noaa.gov --set SCORE_PLOTTING_LOG_DAYS=30
+cron/install.sh --remove                 # remove this checkout's block
+crontab -l                               # check
 ```
 
-Restore the previous one with `crontab ~/crontab.backup.YYYYMMDD`.
+The previous crontab is saved to `~/.local/state/score-plotting/` first;
+restore it with `crontab FILE`. Re-run `cron/install.sh` after pulling changes
+to `cron/crontab`, repeating any `--set` options.
+
+## Beta test run (side by side with production)
+For a second checkout, e.g. `/media/darr/src/score-plot-beta` on a release
+candidate branch, with score-monitoring cloned to
+`/media/darr/src/score-monitor-beta`:
+
+```sh
+cd /media/darr/src/score-plot-beta
+cron/install.sh -n --set SCORE_MONITORING_DIR=/media/darr/src/score-monitor-beta   # check
+cron/install.sh    --set SCORE_MONITORING_DIR=/media/darr/src/score-monitor-beta
+```
+
+* Beta jobs run the beta checkout's code: `cron/submit.sh` passes the checkout
+  to the job, and the batch scripts put its `src/` first on `PYTHONPATH`. No
+  `pip install` of the beta checkout is needed, and the environment's installed
+  copy (production) is not changed.
+* With the default `SCORE_PLOTTING_RESULTS`, beta writes the same figures as
+  production. A job is skipped while a job of the same name (from either
+  checkout) is queued or running, so the two never write at the same time, but
+  whichever runs last wins. To avoid running every job twice, take the old
+  production lines out of the crontab during the test: `install.sh` warns about
+  jobs that are also scheduled outside its block. Afterwards, restore the
+  backup or remove the beta block (`cron/install.sh --remove`).
+* To keep beta output apart instead, add
+  `--set SCORE_PLOTTING_RESULTS=/media/darr/results_beta`.
+* If the beta score-monitoring workflow is installed under another cylc name,
+  point the movies at its frames with `--set SCOUT_WORK=...`.
 
 ## Settings
-Edit the settings block at the top of `cron/crontab`:
+Settings are at the top of `cron/crontab`; change them with `cron/install.sh --set VAR=VALUE`:
 
 | Setting | Default | Used for |
 |---|---|---|
-| `SCORE_PLOTTING` | `/media/darr/src/score-plot` | checkout of the `production` branch |
+| `SCORE_PLOTTING` | set by `install.sh` | this checkout; its code runs the jobs |
 | `SCORE_PLOTTING_ENV` | `darr_score_sqlalchemy1_dev_env` | micromamba environment of every batch job |
 | `SCORE_PLOTTING_PYTHON` | that environment's python | file count and increment scripts |
 | `SCORE_PLOTTING_RESULTS` | `/media/darr/results` | figures in `figures/`, logs in `logs/` |
@@ -24,6 +58,7 @@ Edit the settings block at the top of `cron/crontab`:
 | `SCORE_PLOTTING_LOG_DAYS` | 60 | days to keep batch job logs |
 | `SCORE_MONITORING_DIR` | `/media/darr/src/score-monitoring` | obs usage dashboard script |
 | `OBS_USAGE_ARCHIVE_DIR` | `/media/darr/results/obs_usage_archive` | must match the score-monitoring workflow's env file |
+| `SCOUT_WORK` | production scout workflow's `work/*` | map frames for the movies |
 | `MAILTO` | the local user | where cron mails problems |
 
 The batch scripts read the same variables (sbatch passes the environment to
