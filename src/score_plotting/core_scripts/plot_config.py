@@ -15,6 +15,7 @@ STYLE_DEFAULTS = {'marker': '+', 'ls': '-', 'lw': 0.5, 'ls2': '--', 'zorder': 3}
 
 GSI_FIGURES = ('conv', 'radiance')
 SOCA_FIGURES = ('soca',)
+OBS_USAGE_FIGURES = ('obs_usage',)
 
 def load():
     """Return the parsed plot_config.yaml (or the file named by $SCORE_PLOTTING_CONFIG)."""
@@ -41,12 +42,19 @@ def _timestamp(value, default_time):
 
 def stream_dates(stream, figure):
     """Return (start_date, stop_date) strings for a stream and figure type
-    ('conv', 'radiance', or 'soca').
+    ('conv', 'radiance', 'soca' or 'obs_usage').
+
+    The stream's optional 'soca' or 'obs_usage' block overrides start and stop
+    for that figure type.
     """
     entry = dict(get_stream(stream))
     if figure in SOCA_FIGURES:
         entry.update(entry.get('soca') or {})
         default_time = '12:00:00'
+    elif figure in OBS_USAGE_FIGURES:
+        override = entry.get('obs_usage') or {}
+        entry.update({key: override[key] for key in ('start', 'stop') if key in override})
+        default_time = '00:00:00'
     elif figure in GSI_FIGURES:
         default_time = '00:00:00'
     else:

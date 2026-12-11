@@ -7,16 +7,28 @@ usage:
     python -m score_plotting.core_scripts.plot_stream list
     [mpiexec] python -m score_plotting.core_scripts.plot_stream FIGURE STREAM [figure args] output_dir
 
-    FIGURE is one of: conv, radiance, radiance_daily, soca
+    FIGURE is one of: conv, radiance, radiance_daily, soca, obs_usage
     STREAM is a key under 'streams:' in plot_config.yaml (e.g. 2023, overlap)
     [figure args] are passed through, e.g. --gsi_stage 2 or --sensor mws
+
+obs_usage runs score-monitoring's obs_usage_dashboard.py (score-monitoring #39)
+for the stream's obs_usage experiment, from the records its cylc workflow
+writes to $OBS_USAGE_ARCHIVE_DIR (default $SCORE_PLOTTING_RESULTS/obs_usage_archive,
+or /media/darr/results/obs_usage_archive). The script is found in
+$SCORE_MONITORING_DIR/scripts (default /media/darr/src/score-monitoring). It draws
+the monthly overview and one page per month, redrawing only pages whose records
+changed; [figure args] are passed to the dashboard (e.g. --width 4.5).
 """
 
+import os
+import subprocess
 import sys
+from datetime import datetime, timedelta
+from pathlib import Path
 
 from score_plotting.core_scripts import plot_config
 
-FIGURES = ('conv', 'radiance', 'radiance_daily', 'soca')
+FIGURES = ('conv', 'radiance', 'radiance_daily', 'soca', 'obs_usage')
 
 DAILY_SENSOR_LIST = [
     # microwave sounders:
@@ -50,6 +62,47 @@ DAILY_SENSOR_LIST = [
     'tmi'
 ]
 
+def obs_usage_months(stream):
+    """Return the first and last month ('YYYY-MM') of a stream's obs usage dashboard."""
+    start, stop = (datetime.strptime(date, '%Y-%m-%d %H:%M:%S')
+                   for date in plot_config.stream_dates(stream, 'obs_usage'))
+    return f'{start:%Y-%m}', f'{stop - timedelta(seconds=1):%Y-%m}'
+
+
+def run_obs_usage(stream, args):
+    """Draw a stream's observation usage dashboard; args are [dashboard options] output_dir.
+
+    Does nothing (returns None) if the stream has no obs_usage experiment or no
+    records have been archived for it yet; otherwise returns the dashboard commands.
+    """
+    experiment = (plot_config.get_stream(stream).get('obs_usage') or {}).get('experiment')
+    if not experiment:
+        print(f'stream {stream}: no obs_usage experiment in plot_config.yaml; skipped')
+        return None
+    if not args:
+        sys.exit('usage: plot_stream obs_usage STREAM [dashboard options] output_dir')
+    *options, output_dir = args
+    monitoring = Path(os.getenv('SCORE_MONITORING_DIR', '/media/darr/src/score-monitoring'))
+    script = monitoring / 'scripts' / 'obs_usage_dashboard.py'
+    if not script.is_file():
+        sys.exit(f'{script} not found: set SCORE_MONITORING_DIR to a score-monitoring '
+                 'checkout with the obs usage dashboard (score-monitoring #39)')
+    results = os.getenv('SCORE_PLOTTING_RESULTS', '/media/darr/results')
+    archive = os.getenv('OBS_USAGE_ARCHIVE_DIR') or os.path.join(results, 'obs_usage_archive')
+    if not os.path.isdir(os.path.join(os.path.expanduser(archive), experiment)):
+        print(f'stream {stream}: no obs usage records for {experiment} in {archive} yet; skipped')
+        return None
+    start, end = obs_usage_months(stream)
+    label = ((plot_config.load().get('experiments') or {}).get(experiment) or {}).get('label')
+    command = [sys.executable, str(script), '--archive', archive, '--experiment', experiment,
+               '--start', start, '--end', end, '--title', label or experiment,
+               '--changed-only', '--output-dir', output_dir, *options]
+    commands = [command + ['--resolution', 'month'], command + ['--resolution', 'cycle']]
+    for command in commands:
+        subprocess.run(command, check=True)
+    return commands
+
+
 def run(figure, stream):
     """Make one figure type for one stream, with the stream's dates from plot_config.yaml.
 
@@ -72,6 +125,8 @@ def run(figure, stream):
         plot_gsi_radiance_fit_to_obs.prun(sensor_list=sensor_list,
                                           start_date=start_date,
                                           stop_date=stop_date)
+    elif figure == 'obs_usage':
+        run_obs_usage(stream, sys.argv[1:])
     elif figure == 'soca':
         from score_plotting.core_scripts import plot_soca_diags_fit_to_obs
         start_date, stop_date = plot_config.stream_dates(stream, 'soca')
