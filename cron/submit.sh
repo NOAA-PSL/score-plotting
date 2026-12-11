@@ -7,7 +7,10 @@ usage: cron/submit.sh JOB [SBATCH_OPTION ...]
 
 Submit batch_scripts/JOB.sbatch with sbatch, for cron:
   - Skips the submission if a job with the same name (the script's
-    --job-name) is still queued or running, so slow jobs do not pile up.
+    --job-name) submitted from the same log directory (i.e. the same
+    checkout and results) is still queued or running, so slow jobs do not
+    pile up. Jobs of other checkouts or hand-written crontab lines are not
+    counted.
   - Runs the code of this checkout (the job gets SCORE_PLOTTING set to it,
     and the batch scripts put its src/ first on PYTHONPATH), so several
     checkouts, e.g. production and a beta test, can run side by side.
@@ -61,10 +64,14 @@ name=$(sed -n 's/^#SBATCH[[:space:]]\{1,\}--job-name=\([^[:space:]#]*\).*/\1/p' 
 name=${name:-$job}
 
 user=${USER:-$(id -un)}
-if ! queued=$(squeue --noheader --user="$user" --name="$name" --format=%i 2>&1); then
-    log "not submitted: squeue failed: $queued"
-    die "$job not submitted: squeue failed: $queued"
+# job IDs and working directories (%Z) of this user's jobs with this name;
+# keep those submitted from this log directory
+if ! jobs=$(squeue --noheader --user="$user" --name="$name" --format='%i %Z' 2>&1); then
+    log "not submitted: squeue failed: $jobs"
+    die "$job not submitted: squeue failed: $jobs"
 fi
+log_dir_real=$(cd "$log_dir" && pwd -P)
+queued=$(awk -v dir="$log_dir_real" '$2 == dir {print $1}' <<< "$jobs")
 if [[ -n $queued ]]; then
     queued=${queued//$'\n'/ }
     log "skipped: job $name is still queued or running ($queued)"
@@ -78,3 +85,6 @@ if ! jobid=$(cd "$log_dir" && sbatch --parsable "${options[@]}" "$@" "$script" 2
     die "$job not submitted: sbatch failed: $jobid"
 fi
 log "submitted job ${jobid%%;*} from $repo"
+if [[ -t 1 ]]; then
+    echo "submitted job ${jobid%%;*} ($job); log: $log_dir/submit.log"
+fi

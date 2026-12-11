@@ -49,7 +49,8 @@ def test_submit_is_quiet_logs_and_runs_from_log_dir(slurm):
     result = slurm('plot_gdas_ocean_diags_fit_to_obs', '--partition=batch',
                    SCORE_PLOTTING_SBATCH_OPTIONS='--mail-type=FAIL')
     assert result.returncode == 0 and result.stdout == '' and result.stderr == ''
-    assert result.calls[0] == 'squeue --noheader --user=tester --name=gdas_ocean_diags_plots --format=%i'
+    assert result.calls[0] == ('squeue --noheader --user=tester --name=gdas_ocean_diags_plots '
+                               '--format=%i %Z')
     script = REPO / 'batch_scripts' / 'plot_gdas_ocean_diags_fit_to_obs.sbatch'
     assert result.calls[1] == (f'sbatch --parsable --mail-type=FAIL --partition=batch {script} '
                                f'(cwd {slurm.log_dir})')
@@ -58,10 +59,18 @@ def test_submit_is_quiet_logs_and_runs_from_log_dir(slurm):
 
 
 def test_submit_skips_a_job_that_is_still_queued(slurm):
-    result = slurm('plot_gsi_conv_fit_to_obs', SQUEUE_OUT='101\n102\n')
+    slurm.log_dir.mkdir(parents=True)
+    queue = f'101 {slurm.log_dir}\n102 {slurm.log_dir}\n'
+    result = slurm('plot_gsi_conv_fit_to_obs', SQUEUE_OUT=queue)
     assert result.returncode == 0
     assert 'still queued or running (101 102)' in result.stderr
     assert not any(call.startswith('sbatch') for call in result.calls)
+
+
+def test_submit_ignores_the_same_job_of_another_checkout(slurm):
+    result = slurm('plot_gsi_conv_fit_to_obs', SQUEUE_OUT='101 /home/someone\n')
+    assert result.returncode == 0 and result.stderr == ''
+    assert any(call.startswith('sbatch') for call in result.calls)
 
 
 def test_submit_rejects_unknown_jobs(slurm):
@@ -95,10 +104,7 @@ def test_crontab_jobs_exist_and_keep_their_times():
             jobs[match.group(1)] = (int(hour), int(minute))
             assert (REPO / 'batch_scripts' / f'{match.group(1)}.sbatch').is_file(), line
         else:
-            script = re.search(r'-m score_plotting\.core_scripts\.(\w+) ', line).group(1)
-            jobs[script] = (int(hour), int(minute))
-            assert (REPO / 'src' / 'score_plotting' / 'core_scripts' / f'{script}.py').is_file()
-            assert 'PYTHONPATH=$SCORE_PLOTTING/src' in line
+            pytest.fail(f'job not run through cron/submit.sh (compute nodes): {line}')
     assert jobs == {
         'plot_gsi_conv_fit_to_obs': (11, 0),
         'plot_gsi_radiance_fit_to_obs_daily_update': (0, 0),
@@ -106,8 +112,8 @@ def test_crontab_jobs_exist_and_keep_their_times():
         'plot_gdas_ocean_diags_fit_to_obs': (5, 30),
         'make_scout_movies': (9, 0),
         'plot_obs_usage_dashboard': (7, 15),
-        'plot_file_counts': (6, 5),
-        'plot_increments': (6, 25),
+        'plot_replay_file_counts': (6, 5),
+        'plot_replay_increments': (6, 25),
     }
 
 
