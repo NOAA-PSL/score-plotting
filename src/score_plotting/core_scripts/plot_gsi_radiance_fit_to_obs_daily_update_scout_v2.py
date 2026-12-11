@@ -8,12 +8,6 @@ from score_plotting.core_scripts import plot_gsi_radiance_fit_to_obs
 
 def main():
     plot_gsi_radiance_fit_to_obs.prun(
-        experiment_list=[
-            'NASA_GEOSIT_GSISTATS',
-            'GDAS',
-            'replay_observer_diagnostic_v1',
-            'replay_observer_diagnostic_overlap'
-        ],
         sensor_list = [
             # microwave sounders:
             'amsua',
@@ -28,13 +22,25 @@ def main():
             'hirs3',
             'hirs4',
             'ssu',
-            'msu'
+            'msu',
             # Advanced Very-High-Resolution Radiometers:
             'avhrr2',
-            'avhrr3'
+            'avhrr3',
+            # others
+            'gmi',
+            'mhs',
+            'saphir',
+            'sndr',
+            'sndrD1',
+            'sndrD2',
+            'sndrD3',
+            'sndrD4',
+            'amsre',
+            'amrs2',
+            'tmi'
         ],
-        start_date='2017-10-01 00:00:00',
-        stop_date='2023-09-30 23:59:59'
+        start_date='1996-10-01 00:00:00',
+        stop_date='2002-10-01 00:00:00'
     )
 
 if __name__=='__main__':
