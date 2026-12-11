@@ -1,6 +1,11 @@
 #!/usr/bin/env python
 
-"""
+"""Plot time series of SOCA fits to observations: bias, RMSE and number of obs used.
+
+The metrics are requested from score-db with soca_diags_timeseries. Each figure shows one
+variable for one region and SOCA stage, with one row per (sensor, satellite, level) and the
+experiments overlaid. main() plots sea surface temperature (global) and sea-ice fraction (nh
+and sh) with prun(), which runs under MPI; parse_arguments() defines the command-line options.
 """
 
 import os
@@ -50,9 +55,24 @@ def align_to_time_domain(timeseries, time_domain, da_cycle, how='mean'):
     return aligned.reindex(grid)
 
 def config():
-    """Add experiment name entries to experiment_list and
+    """Return the plot configuration and the display names of experiments and sensors.
+
+    Add experiment name entries to experiment_list and
     experiment_plot_dict. The order of experiment_list is used
     to determine the order of plotting.
+
+    The command line is parsed with parse_arguments(): --dark_theme selects the
+    'dark_theme.mplstyle' style sheet instead of 'full_3x3pg.mplstyle' (config_path is the
+    'style_lib' directory in the parent of this module's directory), and figure_output_path
+    becomes output_path. plot_data() uses the 'color', 'ls' and 'lw' entries of
+    experiment_plot_dict, and the friendly_names_dict entry of each experiment as its legend
+    label.
+
+    Returns:
+        (config_dict, friendly_names_dict). config_dict holds config_path, config_file,
+        output_path, experiment_list, experiment_plot_dict, region ('global'), sensor_list,
+        variable_list, units per variable, and the start_date and stop_date of the time grid.
+        friendly_names_dict maps experiment and sensor names to legend labels and row titles.
     """
     args = parse_arguments()
     if args.dark_theme:
@@ -86,7 +106,7 @@ def config():
                 'lw': 0.75 
             },
         'replay_observer_diagnostic_v1.1' : {
-            'color' : '#29cfed',#'#0A3758',
+            'color' : '#29cfed',
             'color2': '#29cfed',
             'marker': '+',
             'ls': '-',
@@ -132,20 +152,14 @@ def config():
             },
         },
         'region':'global',
-        #'sensor_list': ['ctd', 'mbt', 'osd', 'xbt'],
         'sensor_list': ['multiple', 'avhrr', 'viirs', 'amsr2', 'ssmis'],
         'variable_list': ['seaSurfaceTemperature', 'seaIceFraction'],
         'units': {'seaSurfaceTemperature': r'$^{\circ}$C',
                   'seaIceFraction': 'unitless'},
-        #'variable_list': ['waterTemperature'],
         'start_date': '1978-10-01 12:00:00', # first DA cycle of the time grid
         'stop_date': '2026-09-30 23:59:59',
     }
     
-    '''
-    could this be done by string matching for the std/bias etc part? we could
-    have a basic friendly dict for that
-    '''
     friendly_names_dict={"3dvar_coupledreanl_scoutrun_1979streamv1_test1": "weakly coupled 1979stream (3DVar)",
                          '3dvar_coupledreanl_scoutrun_v1_test1': "weakly coupled scout (3DVar)",
                          '3dvar_coupledreanl_scoutrun_v2': 'scout-2',
@@ -167,6 +181,17 @@ def config():
     return(config_dict, friendly_names_dict)
     
 def parse_arguments(default_da_cycle=24.):
+    """Parse the command-line arguments of the SOCA figure script.
+
+    Parameters:
+        default_da_cycle: default value of --da_cycle (hours).
+
+    Returns:
+        The argparse namespace with figure_output_path (default: the home directory),
+        interactive, sensor and variable ('all' or one name), soca_stage (1 = ombg,
+        2 = oman; default 1), da_cycle (hours), days_to_smooth (default 8.0),
+        qc_threshold (int, default 0) and dark_theme.
+    """
     parser = argparse.ArgumentParser(
         description='Script to create SOCA diagnostics timeseries figures for '
                     'ocean monitoring')
@@ -215,6 +240,16 @@ def get_data_frame(experiment_list, sensor_list, variable_list,
                    stop_date='2025-09-30 12:00:00',
                    region='global',
                    soca_it=1):
+    """Request the SOCA metrics of the given experiments, sensors and variables.
+
+    For each sensor and variable, the metrics f'{stat}_{variable}_{sensor}_{group}' for stat
+    mean, StdDev, rms and count, and f'mean_{variable}_{sensor}_ObsError', are requested
+    with soca_diags_timeseries.get_data_frame() for the region and the time_valid range from
+    start_date to stop_date. group is 'ombg' if soca_it is 1 and 'oman' if it is 2.
+
+    Returns:
+        The records DataFrame without duplicate records.
+    """
         
     soca_it = int(soca_it)
     if soca_it == 1:
@@ -239,11 +274,22 @@ def get_data_frame(experiment_list, sensor_list, variable_list,
                                                 region=region)
 
 class SOCADiagsFit2ObsFig(object):
-    """
+    """Bias, RMSE and observation-count time-series figures of SOCA fits to observations.
+
+    build_timeseries() makes one figure per variable with one row per (sensor, satellite,
+    level) and the columns bias, RMSE and N obs; each panel overlays the experiments.
     """
     def __init__(self, data_frame=None, input_data_frame=False,
                  soca_it=1):
-        """
+        """Load the configuration and the metric records.
+
+        Calls config() (which parses the command line) and sets experiment_list,
+        sensor_list, variable_list and region from it.
+
+        Parameters:
+            data_frame: metric records, used when input_data_frame is True.
+            input_data_frame: if False, the records are requested with get_data_frame().
+            soca_it: SOCA stage, converted to int: 1 for ombg (O-B) or 2 for oman (O-A).
         """
         self.soca_it = int(soca_it)
         self.config_dict, self.friendly_names_dict = config()
@@ -262,6 +308,17 @@ class SOCADiagsFit2ObsFig(object):
                                              soca_it=self.soca_it)
     
     def config_figure_params(self, days_to_smooth=1.):
+        """Apply the style sheets and set the colors, the smoothing window and the time grid.
+
+        If config_path and config_file are set, every style sheet in config_file is applied.
+        Sets default_plot_color and fill_color for the dark or light theme (self.dark_theme)
+        and replaces experiment colors: with the dark theme 'black' becomes '#CFB87C', and
+        '#003087' and the 'GDAS' entry become 'white'; with the light theme '#CFB87C' becomes
+        'black'. window_size is days_to_smooth days, min_periods is the rounded number of DA
+        cycles in that window, and time_domain is a NaN series every self.da_cycle hours from
+        config_dict['start_date'] to config_dict['stop_date']. self.dark_theme and
+        self.da_cycle must already be set (build_timeseries() sets them).
+        """
         if self.config_dict['config_path'] and self.config_dict['config_file']:
             for style_file in self.config_dict['config_file']:
                 style_file_path = os.path.join(self.config_dict['config_path'],
@@ -305,6 +362,7 @@ class SOCADiagsFit2ObsFig(object):
         )
     
     def align_to_time_domain(self, timeseries, how='mean'):
+        """Place timeseries on self.time_domain with the module-level align_to_time_domain()."""
         return align_to_time_domain(timeseries, self.time_domain, self.da_cycle,
                                     how=how)
 
@@ -313,6 +371,34 @@ class SOCADiagsFit2ObsFig(object):
                          days_to_smooth = 1., # days
                          dark_theme=False,
                          qc_threshold=0):
+        """Make one figure per variable with one row per (sensor, satellite, level).
+
+        Sets dark_theme and da_cycle, calls config_figure_params() and creates
+        config_dict['output_path'] if needed. The metric group is 'ombg' (O-B) for soca_it 1
+        and 'oman' (O-A) for soca_it 2 or more. For each sensor of sorted(self.sensor_list)
+        that is in config_dict['sensor_list'] (if the variable is in
+        config_dict['variable_list']), a SOCADiagsTimeSeries is built from self.data_frame
+        for each experiment and metric (mean, StdDev, rms and count of the group, and mean
+        ObsError); metrics that raise KeyError are dropped with a warning. Each
+        (sat_short_name, level) pair in the records of these metrics (sorted with key=str)
+        becomes a figure row; a sensor without records gets one empty row. plot_data() fills
+        the bias, RMSE and N obs columns. Row titles omit missing and 'unknown' satellite and
+        level values; the suptitle shows the region, the database name
+        (SCORE_POSTGRESQL_DB_NAME) and, if set, the creation time of the last
+        SOCADiagsTimeSeries.
+
+        Figures are shown if interactive_figure is True; otherwise they are saved at 300 dpi
+        in the output directory as gdas_ocean_{variable}_omb.png (_oma.png for O-A) for the
+        'global' region, or as gdas_{region}_{variable}_omb.png (_oma.png) for other regions.
+
+        Parameters:
+            interactive_figure: show the figures instead of saving them.
+            ncols: number of subplot columns (4.5 in wide each); columns 0-2 are filled.
+            da_cycle: DA cycle in hours, the spacing of the time grid.
+            days_to_smooth: width in days of the centered rolling-mean window.
+            dark_theme: use the dark theme colors and grid lines.
+            qc_threshold: passed to SOCADiagsTimeSeries.build() to select the QC usage.
+        """
         self.dark_theme = dark_theme
         self.da_cycle = da_cycle
         self.config_figure_params(days_to_smooth=days_to_smooth)
@@ -432,47 +518,6 @@ class SOCADiagsFit2ObsFig(object):
                     
                     axes_row += 1
             
-            '''
-            for row, sensor in enumerate(sorted(self.sensor_list)):
-                
-                # set ylim, ticks
-                if max_yerr < 1:
-                    axes[row, 0].set_yticks(
-                        np.arange(np.around(-0.5 * max_yerr - 0.2, decimals=1),
-                                  0.5 * max_yerr + 0.2,
-                                  0.1),
-                    )
-                else:
-                    axes[row, 0].set_yticks(
-                        np.arange(np.around(-0.5 * max_yerr - 1),
-                                  0.5 * max_yerr + 1,
-                                  0.5),
-                    )
-                    axes[row, 0].set_yticks(
-                        np.arange(np.around(-0.5 * max_yerr - 0.2, decimals=1),
-                                  0.5 * max_yerr + 0.2,
-                                  0.1),
-                                  minor=True
-                    )
-            
-                axes[row, 1].set_yticks(
-                    np.arange(0, 3. * max_yerr + 0.1, 0.1),
-                    minor=True
-                    )
-            
-                axes[row, 1].set_yticks(
-                    np.arange(0, 3. * max_yerr + 1, 0.5)
-                )
-            
-                        axes[row, 0].set_ylim(-0.5*max_yerr, 0.5*max_yerr)
-                        axes[row, 1].set_ylim(0, 3.*max_yerr)
-            
-                        nobs_ylims = axes[row, 2].get_ylim()
-                        if nobs_ylims[0] < 0:
-                            axes[row, 2].set_ylim(bottom=0)
-                            
-                '''            
-        
             if self.soca_it == 1:
                 title_str0 = f"GDAS {self.region} background fit to observations (O-B) [metrics downloaded from {self.db_name}"
             elif self.soca_it >= 2:
@@ -509,15 +554,31 @@ class SOCADiagsFit2ObsFig(object):
     def plot_data(self, axes_row, variable, sensor, sat_level,
                      alpha_foreground=0.9,
                      alpha_background=0.5,):    
+        """Plot the bias, RMSE and N obs time series of all experiments on one figure row.
+
+        Uses the statistics in self.experiment_timeseries_dict whose keys are
+        f'{stat}_{variable}_{sat_level}_{self.group}' and that have values for sensor. The
+        series are placed on the DA cycle grid with align_to_time_domain() (counts summed,
+        other statistics averaged). Column 0 shows the bias smoothed with a centered rolling
+        mean (window_size, min_periods) over a band of bias +/- StdDev / sqrt(count); columns
+        1 and 2 show the RMSE and the count with their rolling means. self.max_yerr is
+        updated with the largest mean ObsError value. Only column 0 gets a legend.
+
+        Parameters:
+            axes_row: row of self.axes to plot on.
+            variable: variable name, e.g. 'seaSurfaceTemperature'.
+            sensor: sensor name (metric_instrument_name).
+            sat_level: f'{sat_short_name}_{level}' part of the statistic keys.
+            alpha_foreground: not used.
+            alpha_background: alpha of the band and of the unsmoothed lines.
+        """
         
-        #experiment_idx = 0
         for experiment, timeseries_dict in self.experiment_timeseries_dict.items():
             for full_stat_name, timeseries_data in timeseries_dict.items():
                 for stat_label, value_dict in timeseries_data.value_dict.items():
                     
                     if stat_label == f'mean_{variable}_{sat_level}_{self.group}' and value_dict.get(sensor):
-                        """ mean error plot
-                        """
+                        # mean error plot
                         bias_timeseries = pd.Series(
                             data=np.array(
                                 value_dict[sensor]
@@ -554,7 +615,6 @@ class SOCADiagsFit2ObsFig(object):
                             window=self.window_size,
                             min_periods=self.min_periods,
                             center=True,
-                            #win_type='triang'
                         ).mean()
                         
                         yerr_bot = bias_timeseries - standard_errs
@@ -590,8 +650,7 @@ class SOCADiagsFit2ObsFig(object):
                         self.axes[axes_row,0].legend(loc='upper right')
                 
                     elif stat_label == f'rms_{variable}_{sat_level}_{self.group}' and value_dict.get(sensor):
-                        """RMS error plot
-                        """
+                        # RMS error plot
                         rmse_timeseries = pd.Series(
                             data=np.array(
                                 value_dict[sensor]
@@ -619,7 +678,6 @@ class SOCADiagsFit2ObsFig(object):
                             window=self.window_size,
                             min_periods=self.min_periods,
                             center=True,
-                            #win_type='triang'
                         ).mean()
                     
                         self.axes[axes_row, 1].plot(
@@ -664,7 +722,6 @@ class SOCADiagsFit2ObsFig(object):
                             window=self.window_size,
                             min_periods=self.min_periods,
                             center=True,
-                            #win_type='triang'
                         ).mean()
                         
                         self.axes[axes_row, 2].plot(
@@ -695,6 +752,22 @@ class SOCADiagsFit2ObsFig(object):
                         )       
 
 def prun(experiment_list=None, sensor_list=None, variable_list=None, start_date=None, stop_date=None, region=None, da_cycle=24.):
+    """Make the figures for the given experiments, sensors and variables using MPI.
+
+    Arguments left as None are taken from config(); --sensor and --variable, unless 'all',
+    replace sensor_list and variable_list. MPI rank 0 requests the records with
+    get_data_frame() from half a DA cycle before start_date to half a DA cycle after
+    stop_date, splits them by variable (metric_type) and distributes contiguous blocks of
+    variables over the ranks (the first len(variable_list) % size ranks get one more). Each
+    rank makes a SOCADiagsFit2ObsFig per assigned variable, with the time grid from
+    start_date to stop_date, and calls build_timeseries() with the command-line options,
+    which saves one PNG per variable (or shows it with --interactive).
+
+    Parameters:
+        start_date, stop_date: '%Y-%m-%d %H:%M:%S' strings.
+        region: region name, e.g. 'global', 'nh' or 'sh'.
+        da_cycle: default of --da_cycle (DA cycle in hours).
+    """
     args = parse_arguments(default_da_cycle=da_cycle)
     soca_stage = args.soca_stage
     
@@ -785,11 +858,6 @@ def prun(experiment_list=None, sensor_list=None, variable_list=None, start_date=
     if local_data_frames is not None:
         for var, data_frame in local_data_frames.items():
             # Only work on data for the specific variable assigned to the process
-            '''
-            print(f"Rank {rank} is processing variable: {var} and here is "
-                   f"the data frame: {data_frame.metric_type}")
-            
-            '''
             experiment_metrics_timeseries_data = SOCADiagsFit2ObsFig(
                 data_frame=data_frame,
                 input_data_frame=True,
@@ -808,7 +876,12 @@ def prun(experiment_list=None, sensor_list=None, variable_list=None, start_date=
                                                                 qc_threshold=args.qc_threshold)
 
 def main(start_date=None, stop_date=None):
-    """
+    """Make the sea surface temperature and sea-ice fraction figures.
+
+    Calls prun() for seaSurfaceTemperature with the 'multiple', 'avhrr' and 'viirs' sensors,
+    a 6 h default DA cycle and the configured region ('global'), then for seaIceFraction with
+    the 'amsr2' and 'ssmis' sensors and the 24 h default DA cycle in the 'nh' and then the
+    'sh' region. start_date and stop_date are passed to each call (None: the config() dates).
     """
     prun(sensor_list=['multiple','avhrr', 'viirs'],
          variable_list=['seaSurfaceTemperature'],
