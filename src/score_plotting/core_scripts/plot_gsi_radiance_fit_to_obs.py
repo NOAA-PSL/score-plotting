@@ -16,6 +16,7 @@ import pandas as pd
 from mpi4py import MPI
 
 from score_plotting.core_scripts import gsistats_timeseries
+from score_plotting.core_scripts import plot_config
 from score_plotting.core_scripts.instrument_channel_nums import get_instrument_channels
 from score_plotting.core_scripts.instrument_channel_nums import get_instrument_longnames
 from score_plotting.core_scripts import satellite_names
@@ -137,7 +138,7 @@ def config():
                          "sqrt_bias_GSIstage_1": "RMSE",
                          "3dvar_coupledreanl_scoutrun_sfsv3": "SFSv0.3"}
                          
-    return(config_dict, friendly_names_dict)
+    return plot_config.add_experiments(config_dict, friendly_names_dict, 'radiance')
     
 def parse_arguments():
     parser = argparse.ArgumentParser(
