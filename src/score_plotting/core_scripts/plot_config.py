@@ -17,14 +17,17 @@ GSI_FIGURES = ('conv', 'radiance')
 SOCA_FIGURES = ('soca',)
 
 def load():
+    """Return the parsed plot_config.yaml (or the file named by $SCORE_PLOTTING_CONFIG)."""
     path = os.environ.get('SCORE_PLOTTING_CONFIG', DEFAULT_PATH)
     with open(path) as f:
         return yaml.safe_load(f) or {}
 
 def stream_names():
+    """Return the stream names in the order they appear in plot_config.yaml."""
     return [str(name) for name in load().get('streams', {})]
 
 def get_stream(stream):
+    """Return one stream's settings; the KeyError for an unknown stream lists the streams."""
     streams = {str(name): value for name, value in load().get('streams', {}).items()}
     if stream not in streams:
         raise KeyError(f'stream {stream!r} not in plot_config.yaml; '
@@ -32,6 +35,7 @@ def get_stream(stream):
     return streams[stream]
 
 def _timestamp(value, default_time):
+    """Return value as 'YYYY-MM-DD HH:MM:SS', adding default_time to a date-only value."""
     value = str(value).strip()
     return value if ' ' in value else f'{value} {default_time}'
 
@@ -51,7 +55,14 @@ def stream_dates(stream, figure):
             _timestamp(entry['stop'], default_time))
 
 def add_experiments(config_dict, friendly_names_dict, figure):
-    """Append experiments from plot_config.yaml to a module's config()."""
+    """Append experiments from plot_config.yaml to a module's config().
+
+    Each experiment listed for this figure type (all types unless it has a
+    'figures' list) is appended once to experiment_list, gets its 'label' as
+    friendly name, and gets an experiment_plot_dict entry: STYLE_DEFAULTS,
+    then color2 = color, then any style keys given in the YAML.
+    Returns (config_dict, friendly_names_dict), updated in place.
+    """
     for name, settings in (load().get('experiments') or {}).items():
         settings = dict(settings)
         if figure not in settings.pop('figures', (*GSI_FIGURES, *SOCA_FIGURES)):

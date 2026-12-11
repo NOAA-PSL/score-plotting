@@ -51,6 +51,11 @@ DAILY_SENSOR_LIST = [
 ]
 
 def run(figure, stream):
+    """Make one figure type for one stream, with the stream's dates from plot_config.yaml.
+
+    For conv figures, the stream's optional conv_pressure_bin_experiments replace the
+    default pair of experiments in the pressure-level figures.
+    """
     if figure == 'conv':
         from score_plotting.core_scripts import plot_gsi_conv_fit_to_obs_scout_v2
         start_date, stop_date = plot_config.stream_dates(stream, 'conv')
@@ -76,6 +81,7 @@ def run(figure, stream):
         raise ValueError(f'unknown figure type {figure!r}; choose from {FIGURES}')
 
 def main():
+    """Command-line entry point; see the module docstring for usage."""
     if len(sys.argv) > 1 and sys.argv[1] == 'list':
         print(' '.join(plot_config.stream_names()))
         return
