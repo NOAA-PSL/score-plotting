@@ -17,6 +17,7 @@ from mpi4py import MPI
 
 from score_plotting.core_scripts import gsistats_timeseries
 from score_plotting.core_scripts.instrument_channel_nums import get_instrument_channels
+from score_plotting.core_scripts.instrument_channel_nums import get_instrument_longnames
 from score_plotting.core_scripts import satellite_names
 
 HOURS_PER_DAY = 24. # hours
@@ -30,7 +31,8 @@ def config():
     if args.dark_theme:
         mpl_style_sheet = 'dark_theme.mplstyle'
     else:
-        mpl_style_sheet = 'full_3x3pg.mplstyle'
+        #mpl_style_sheet = 'full_3x3pg.mplstyle'
+        mpl_style_sheet = 'ams_full.mplstyle'
         
     config_dict = {
         'config_path':
@@ -38,64 +40,102 @@ def config():
                          'style_lib'),
         'config_file': [mpl_style_sheet],
         'output_path': args.figure_output_path,
-        'experiment_list': ['NASA_GEOSIT_GSISTATS',
+        'experiment_list': ['cfsr',
                             'GDAS',
-                            'replay_observer_diagnostic_v1',
+                            'NASA_GEOSIT_GSISTATS',
+                            'replay_observer_diagnostic_v1.1',
                             'scout_run_v1',
-                            '3dvar_coupledreanl_scoutrun_1979streamv1_test'
+                            '3dvar_coupledreanl_scoutrun_v1_test1',
+                            '3dvar_coupledreanl_scoutrun_v2',
+                            '3dvar_coupledreanl_scoutrun_v2_osst',
+                            #'3dvar_coupledreanl_scoutrun_restart_v21',
+                            #'3dvar_coupledreanl_scoutrun_test3restart_v22',
+                            '3dvar_coupledreanl_scoutrun_sfsv3',
                          ],
         
         'experiment_plot_dict': {
-            'NASA_GEOSIT_GSISTATS' :
-                {'color' : '#E4002B',
-                 'ls': '-',
-                 'lw': 1.5
-            },
-            'GDAS' : {
-                'color' : '#003087',
-                'ls': '-',
-                'lw': 1.25
-            },
-            'replay_observer_diagnostic_v1' : {
-                'color' : '#0085CA',
+            'cfsr' :
+               {'color' : '#2160ae',
                 'ls': '-',
                 'lw': 1.
             },
-            'scout_run_v1' : {
-                'color' : 'black',
+            
+            'NASA_GEOSIT_GSISTATS' :
+                {'color' : '#691917',
+                 'ls': '-',
+                 'lw': 1.
+            },
+            'GDAS' : {
+                'color' : '#2160ae',
                 'ls': '-',
-                'lw': 1.5
+                'lw': 1.
+            },
+            'replay_observer_diagnostic_v1.1' : {
+                'color' : '#29cfed', #'#0A3758',
+                'ls': '-',
+                'lw': 0.5
+            },
+            'scout_run_v1' : {
+                'color' : '#000000',
+                'ls': '-',
+                'lw': 0.5
             },
             'replay_observer_diagnostic_overlap' : {
-                'color' : 'black',
+                'color' : '#29cfed',
                 'ls': '-',
-                'lw': 0.75
+                'lw': 0.5
             },
-            '3dvar_coupledreanl_scoutrun_1979streamv1_test' : {
-                'color' : '#003087',
+            '3dvar_coupledreanl_scoutrun_v1_test1' : {
+                'color' : '#9b8d62',
                 'ls': '-',
-                'lw': 1.25
-            }
+                'lw': 0.5
+            },
+            '3dvar_coupledreanl_scoutrun_v2' : {
+                'color' : '#9b8d62',
+                'ls': '-',
+                'lw': 0.5
+            },
+            '3dvar_coupledreanl_scoutrun_v2_osst' : {
+                'color' : 'orange',
+                'ls': '-',
+                'lw': 0.5
+            },
+            '3dvar_coupledreanl_scoutrun_test3restart_v22' : {
+                'color' : 'orange',
+                'ls': '-',
+                'lw': 0.5
+            },
+            '3dvar_coupledreanl_scoutrun_sfsv3' : {
+                'color' : 'orange',
+                'ls': '-',
+                'lw': 0.5
+            },
         },
         'sensor_list': get_instrument_channels().keys(),
-        'start_date': '1978-10-01 00:00:00',
-        'stop_date': '2025-09-30 23:59:59',
+        'start_date': '2022-10-01 00:00:00',
+        'stop_date': '2025-10-01 00:00:00',
     }
     
     '''
     could this be done by string matching for the std/bias etc part? we could
     have a basic friendly dict for that
     '''
-    friendly_names_dict={"scout_run_v1": "atmosphere scout (3DVar)",
+    friendly_names_dict={'cfsr': "CFSR",
+                         "scout_run_v1": "scout-atm",
                          "NASA_GEOSIT_GSISTATS": "GEOS-IT",
                          "GDAS": "GDAS",
-                         "replay_observer_diagnostic_v1": "UFS-replay",
+                         "replay_observer_diagnostic_v1.1": "Replay",
                          "replay_observer_diagnostic_overlap": "UFS-replay-overlap",
-                         "3dvar_coupledreanl_scoutrun_1979streamv1_test":"weakly coupled scout (3DVar)",
+                         "3dvar_coupledreanl_scoutrun_v1_test1": "scout-1",
+                         '3dvar_coupledreanl_scoutrun_v2': "scout-2",
+                         '3dvar_coupledreanl_scoutrun_v2_osst': "scout-2-osst",
+                         '3dvar_coupledreanl_scoutrun_test3restart_v22': "scout-2t3r",
+                         '3dvar_coupledreanl_scoutrun_restart_v21': "scout-2r",
                          "std_GSIstage_1": "STD",
                          "variance_GSIstage_1": "obs error variance",
                          "bias_post_corr_GSIstage_1": "ME",
-                         "sqrt_bias_GSIstage_1": "RMSE"}
+                         "sqrt_bias_GSIstage_1": "RMSE",
+                         "3dvar_coupledreanl_scoutrun_sfsv3": "SFSv0.3"}
                          
     return(config_dict, friendly_names_dict)
     
@@ -142,6 +182,19 @@ def parse_arguments():
         help="Enable dark theme (default is False)"
     )
     
+    parser.add_argument(
+        '--yaxis_obs_err_scaler',
+        type=float,
+        default=3.,
+        help='Scale vertical limits of bias and RMSE plots by this amount (times the maximum obs error)',
+        
+    )
+    parser.add_argument(
+        '--rmse_legend',
+        action='store_true',
+        help='Enable RMSE legend'
+    )
+    
     args = parser.parse_args()
 
     return args
@@ -182,6 +235,8 @@ class GSIRadianceFit2ObsFig(object):
         self.gsi_it = int(gsi_it)
         self.config_dict, self.friendly_names_dict = config()
         self.channel_dict = get_instrument_channels()
+        self.channels_to_plot = self.channel_dict
+        self.sensor_longnames = get_instrument_longnames()
         self.experiment_list = self.config_dict['experiment_list']
                 
         if input_data_frame:
@@ -238,10 +293,14 @@ class GSIRadianceFit2ObsFig(object):
     def build_timeseries(self, interactive_figure=False,
                          da_cycle = 6., # hours
                          days_to_smooth = 1., # days
-                         dark_theme=False):
+                         dark_theme=False,
+                         yaxis_obs_err_scaler=3.,
+                         rmse_legend=False):
         self.dark_theme = dark_theme
         self.da_cycle = da_cycle
         self.config_figure_params(days_to_smooth=days_to_smooth)
+        self.yaxis_obs_err_scaler = yaxis_obs_err_scaler
+        self.rmse_legend=rmse_legend
         
         for sensor, channel_list in self.channel_dict.items():
             if sensor in self.config_dict['sensor_list']:
@@ -285,8 +344,11 @@ class GSIRadianceFit2ObsFig(object):
     
     def make_figures(self, sensor, ncols=3, init_datetime=None,
                      alpha_foreground=0.9,
-                     alpha_background=0.5,
+                     alpha_background=0.1,
                      interactive=False):
+        
+        sensor_longname = self.sensor_longnames[sensor]
+        
         output_dir = os.path.join(self.config_dict['output_path'], f"{sensor}")
         locator = mdates.AutoDateLocator(minticks=8, maxticks=16)
         formatter = mdates.ConciseDateFormatter(locator)
@@ -305,19 +367,22 @@ class GSIRadianceFit2ObsFig(object):
                     for sat_sensor in value_dict.keys():
                        sat_set.add(sat_sensor)
         
-        for channel_idx, channel_num in enumerate(self.channel_dict[sensor]):
+        for i, channel_num in enumerate(self.channels_to_plot[sensor]):
+            channel_idx = np.argmin(np.abs(np.array(self.channel_dict[sensor]) - channel_num))
             if len(sat_set) > 0:
                 max_yerr=0.5 # temperature (K)
-                figsize_width = 2 * 3.74 * ncols
+                figsize_width = 4.5 * ncols
                 figsize_length = 4.53 * len(sat_set)
                 fig, axes = plt.subplots(len(sat_set), ncols, sharex=True,sharey=False,
                                          squeeze=False,
                                          figsize=(figsize_width, figsize_length))
                 
                 if self.gsi_it == 1:
-                    title_str0 = f"GSI radiance data analysis fit to observations (O-B) [metrics downloaded from {self.db_name}"
+                    difference_str = "Ob - Bg"
                 elif self.gsi_it >= 2:
-                    title_str0 = f"GSI radiance data analysis fit to observations (O-A) [metrics downloaded from {self.db_name}"
+                    difference_str = "Ob - Anal"
+                
+                title_str0 = f"GSI radiance data anal fit to obs ({difference_str}) [metrics downloaded: {self.db_name}"
                 
                 if init_datetime:
                     init_ctime = init_datetime.ctime()
@@ -332,18 +397,22 @@ class GSIRadianceFit2ObsFig(object):
                     sat_label = satellite_names.get_longname(sat_short_name)
                     
                     # subplot titles
-                    axes[row, 0].set_title(f"{sat_label} {sensor} channel {channel_num}")
-                    axes[row, 1].set_title(f"{sat_label} {sensor} channel {channel_num}")
-                    axes[row, 2].set_title(f"{sat_label} {sensor} channel {channel_num}")
+                    axes[row, 0].set_title(f"Mean {difference_str}: {sensor_longname} chan {channel_num} ({sat_label})")
+                    axes[row, 1].set_title(f"RMS {difference_str}: {sensor_longname} chan {channel_num} ({sat_label})")
+                    axes[row, 2].set_title(f"Nobs used: {sensor_longname} chan {channel_num} ({sat_label})")
                     
                     # vertical axes labels
-                    axes[row, 0].set_ylabel('Brightness temperature mean error (K)')
-                    axes[row, 1].set_ylabel('Brightness temperature RMS error (K)')
-                    axes[row, 2].set_ylabel('Number of observations used')
+                    axes[row, 0].set_ylabel(f'Brightness temp mean {difference_str} '
+                                            r'($^{\circ}$C)')
+                    axes[row, 1].set_ylabel(f'Brightness temp RMS {difference_str} '
+                                            '($^{\circ}$C)')
+                    axes[row, 2].set_ylabel(f'Number of obs used (+) and tossed (-)')
                     if self.dark_theme:
-                        axes[row, 0].axhline(color='#A2A4A3', lw=0.5)
+                        axes[row, 0].axhline(color='#A2A4A3', lw=0.75)
+                        axes[row, 2].axhline(color='#A2A4A3', lw=0.75)
                     else:
-                        axes[row, 0].axhline(color='black', lw=0.5)
+                        axes[row, 0].axhline(color='black', lw=0.75)
+                        axes[row, 2].axhline(color='black', lw=0.75)
 
 
                     # Set ticks on both left and right vertical axes
@@ -573,6 +642,8 @@ class GSIRadianceFit2ObsFig(object):
                                         zorder=3
                                     )
                                     
+                                    if self.rmse_legend:
+                                        axes[row,1].legend(loc='lower left')
                             
                                 elif stat_label == f'nobs_used_GSIstage_{self.gsi_it}' and sat_sensor in timeseries_data.timestamp_dict[stat_label].keys():
                                     """ nobs tossed and rejection ratio plot
@@ -652,6 +723,86 @@ class GSIRadianceFit2ObsFig(object):
                                         zorder=3
                                     )
                                     
+                                    
+                                elif stat_label == f'nobs_tossed_GSIstage_{self.gsi_it}' and sat_sensor in timeseries_data.timestamp_dict[stat_label].keys():
+                                    """ nobs tossed and rejection ratio plot
+                                    """
+                                    nobs_tossed_timeseries = pd.Series(
+                                        data=np.array(
+                                            value_dict[sat_sensor]
+                                        )[:, channel_idx],
+                                        index=timeseries_data.timestamp_dict[stat_label][sat_sensor]
+                                    ).astype(float)
+
+                                    use_flag_timeseries = pd.Series(
+                                        data=np.array(
+                                            timeseries_dict[
+                                                f'{sensor}_use_GSIstage_None'].value_dict[
+                                                    'use_GSIstage_None'][sat_sensor]
+                                        )[:, channel_idx],
+                                        index=timeseries_dict[f'{sensor}_use_GSIstage_None'].timestamp_dict[
+                                                'use_GSIstage_None'][sat_sensor]
+                                    ).astype(float)
+
+                                    nobs_tossed_timeseries = nobs_tossed_timeseries.combine_first(
+                                        self.time_domain
+                                    )
+                                    
+                                    use_flag_timeseries = use_flag_timeseries.combine_first(
+                                        self.time_domain
+                                    )
+                                    
+                                    nobs_tossed_smooth = nobs_tossed_timeseries.rolling(
+                                        window=self.window_size,
+                                        min_periods=self.min_periods,
+                                        center=True,
+                                        #win_type='triang'
+                                    ).mean()
+                                    
+                                    axes[row, 2].plot(
+                                        nobs_tossed_timeseries.index,
+                                        -1. * nobs_tossed_timeseries.values,
+                                        marker='none',
+                                        color=self.config_dict['experiment_plot_dict']
+                                            [experiment]['color'],
+                                        alpha=alpha_background,
+                                        lw=0.5,
+                                        ls='-',
+                                        zorder=2
+                                    )
+                                    
+                                    axes[row, 2].plot(
+                                        nobs_tossed_smooth.index,
+                                        -1. * nobs_tossed_smooth.where(
+                                            use_flag_timeseries < 1
+                                        ).values,
+                                        marker='none',
+                                        color=self.config_dict['experiment_plot_dict']
+                                            [experiment]['color'],
+                                        alpha=alpha_foreground,
+                                        lw=self.config_dict['experiment_plot_dict']
+                                            [experiment]['lw'],
+                                        ls=':',
+                                        zorder=3
+                                        #label=f"{self.friendly_names_dict[experiment]}"
+                                    )
+                                    
+                                    axes[row, 2].plot(
+                                        nobs_tossed_smooth.index,
+                                        -1. * nobs_tossed_smooth.where(
+                                            use_flag_timeseries > 0
+                                        ).values,
+                                        marker='none',
+                                        color=self.config_dict['experiment_plot_dict']
+                                            [experiment]['color'],
+                                        alpha=1.0,
+                                        lw=4.*self.config_dict['experiment_plot_dict']
+                                            [experiment]['lw'],
+                                        ls=self.config_dict['experiment_plot_dict']
+                                            [experiment]['ls'],
+                                        label=f"{self.friendly_names_dict[experiment]}",
+                                        zorder=3
+                                    )
 
                                 for col_idx in range(ncols):
                                     if self.dark_theme:
@@ -662,41 +813,61 @@ class GSIRadianceFit2ObsFig(object):
                                           
                 
                 for row, sat_sensor in enumerate(sorted(sat_set)):
-                    # set ylim, ticks
-                    if max_yerr < 1:
+                    # set ylim, ticks                        
+                    if self.yaxis_obs_err_scaler < 3.:
                         axes[row, 0].set_yticks(
-                            np.arange(np.around(-0.5 * max_yerr - 0.2, decimals=1),
-                                      0.5 * max_yerr + 0.2,
+                            np.arange(np.around((-self.yaxis_obs_err_scaler/6.) * max_yerr - 0.2, decimals=1),
+                                      (self.yaxis_obs_err_scaler/6.) * max_yerr + 0.2,
+                                      0.01),
+                        )
+                    
+                    elif max_yerr < 1:
+                        axes[row, 0].set_yticks(
+                            np.arange(np.around((-self.yaxis_obs_err_scaler/6.) * max_yerr - 0.2, decimals=1),
+                                      (self.yaxis_obs_err_scaler/6.) * max_yerr + 0.2,
                                       0.1),
                         )
                     else:
                         axes[row, 0].set_yticks(
-                            np.arange(np.around(-0.5 * max_yerr - 1),
-                                      0.5 * max_yerr + 1,
+                            np.arange(np.around((-self.yaxis_obs_err_scaler/6.) * max_yerr - 1),
+                                      (self.yaxis_obs_err_scaler/6.) * max_yerr + 1,
                                       0.5),
                         )
                         axes[row, 0].set_yticks(
-                            np.arange(np.around(-0.5 * max_yerr - 0.2, decimals=1),
-                                      0.5 * max_yerr + 0.2,
+                            np.arange(np.around((-self.yaxis_obs_err_scaler/6.) * max_yerr - 0.2, decimals=1),
+                                      (self.yaxis_obs_err_scaler/6.) * max_yerr + 0.2,
                                       0.1),
                                       minor=True
                     )
                     
-                    axes[row, 1].set_yticks(
-                        np.arange(0, 3. * max_yerr + 0.1, 0.1),
-                        minor=True
-                    )
+                    if self.yaxis_obs_err_scaler < 3.:
+                        axes[row, 1].set_yticks(
+                            np.arange(0, self.yaxis_obs_err_scaler * max_yerr + 0.1, 0.01),
+                            minor=True
+                        )
                     
-                    axes[row, 1].set_yticks(
-                        np.arange(0, 3. * max_yerr + 1, 0.5)
-                    )
+                        axes[row, 1].set_yticks(
+                            np.arange(0, self.yaxis_obs_err_scaler * max_yerr + 1, 0.1)
+                        )
+                    else:
+                        axes[row, 1].set_yticks(
+                            np.arange(0, self.yaxis_obs_err_scaler * max_yerr + 0.1, 0.1),
+                            minor=True
+                        )
                     
-                    axes[row, 0].set_ylim(-0.5*max_yerr, 0.5*max_yerr)
-                    axes[row, 1].set_ylim(0, 3.*max_yerr)
+                        axes[row, 1].set_yticks(
+                            np.arange(0, self.yaxis_obs_err_scaler * max_yerr + 1, 0.5)
+                        )
+                    
+                    axes[row, 0].set_ylim((-self.yaxis_obs_err_scaler/6.)*max_yerr, (self.yaxis_obs_err_scaler/6.)*max_yerr)
+                    axes[row, 1].set_ylim(0, self.yaxis_obs_err_scaler*max_yerr)
                     
                     nobs_ylims = axes[row, 2].get_ylim()
+                    
+                    """"
                     if nobs_ylims[0] < 0:
                         axes[row, 2].set_ylim(bottom=0)
+                    """
                 
                 fig.suptitle(f"{title_str0}{title_str1}")
                 plt.tight_layout()
@@ -705,9 +876,9 @@ class GSIRadianceFit2ObsFig(object):
                     plt.show()
                 else:
                     if self.gsi_it ==1:
-                        fig_title=f'gsi_radiance_omb_{sensor}_ch{channel_num}.png'
+                        fig_title=f'gsi_radiance_{sensor}_ch{channel_num}_omb.png'
                     elif self.gsi_it >=2:
-                        fig_title=f'gsi_radiance_oma_{sensor}_ch{channel_num}.png'
+                        fig_title=f'gsi_radiance_{sensor}_ch{channel_num}_oma.png'
                     plt.savefig(os.path.join(output_dir, fig_title), dpi=300)
                 plt.close()
 
@@ -823,7 +994,7 @@ def prun(experiment_list=None, sensor_list=None, start_date=None, stop_date=None
                 gsi_it=gsi_it
             )
             if args.channel != 9999:
-                experiment_metrics_timeseries_data.channel_dict = {sensor: [args.channel]}
+                experiment_metrics_timeseries_data.channels_to_plot = {sensor: [args.channel]}
             experiment_metrics_timeseries_data.config_dict['sensor_list'] = [sensor]
             experiment_metrics_timeseries_data.experiment_list = experiment_list
             experiment_metrics_timeseries_data.config_dict['start_date'] = start_date
@@ -831,7 +1002,9 @@ def prun(experiment_list=None, sensor_list=None, start_date=None, stop_date=None
             experiment_metrics_timeseries_data.build_timeseries(interactive_figure=args.interactive,
                                                                 days_to_smooth=args.days_to_smooth,
                                                                 da_cycle=args.da_cycle,
-                                                                dark_theme=args.dark_theme)
+                                                                dark_theme=args.dark_theme,
+                                                                yaxis_obs_err_scaler = args.yaxis_obs_err_scaler,
+                                                                rmse_legend=args.rmse_legend)
 
 def main():
     """Make the fit-to-observation figures for every sensor in config().
