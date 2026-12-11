@@ -1,3 +1,10 @@
+"""Request GSI conventional-observation statistics from score-db.
+
+get_data_frame() sends a request through score_db_base.handle_request() and
+returns the metric records as a pandas DataFrame; GSIConvTimeSeries groups the
+records of one experiment and metric into time series.
+"""
+
 from datetime import datetime
 
 from score_db import score_db_base
@@ -10,6 +17,22 @@ def get_data_frame(experiment_list,
                    ):
     """request from the score-db application experiment data
     Database requests are submitted via score-db with a request dictionary
+
+    The request is for the 'global' region and time_valid from start_date to
+    stop_date, ordered by time_valid. The records are then sorted and
+    de-duplicated in place: for each experiment, ensemble member, metric, usage
+    ('assimilated' for array metrics) and time_valid, only the record with the
+    latest created_at is kept.
+
+    Parameters:
+        experiment_list: experiment names.
+        metric_list: metric names.
+        start_date, stop_date: time_valid range ('%Y-%m-%d %H:%M:%S').
+        array: request array metrics ('expt_array_metrics') instead of scalar
+            metrics ('expt_metrics').
+
+    Returns:
+        pandas DataFrame of the records (db_action_response.details['records']).
     """
     
     if array:
@@ -113,6 +136,11 @@ def get_data_frame(experiment_list,
     return data_frame
 
 class GSIConvTimeSeries(object):
+    """Time series of one metric of one experiment, built from score-db records.
+
+    The constructor selects (or downloads) the records into self.data_frame, and
+    build() groups their time stamps and values by metric, instrument and usage.
+    """
     def __init__(self,
                  start_date,
                  stop_date,
@@ -125,6 +153,23 @@ class GSIConvTimeSeries(object):
                  array=False
                 ):
         """Download metrics data for given experiment name
+
+        If input_data_frame is True and metric_types is a str, nothing is
+        downloaded: self.data_frame is the subset of data_frame whose expt_name is
+        experiment_name and whose metric name ('metric_name' for array metrics,
+        else 'name') is metric_types. Otherwise get_data_frame() is called for
+        [experiment_name] and [metric_types]. The creation time is stored in
+        self.init_datetime.
+
+        Parameters:
+            start_date, stop_date: time_valid range of the download.
+            data_frame: records to select from when input_data_frame is True.
+            input_data_frame: select from data_frame instead of downloading.
+            experiment_name: experiment to keep.
+            select_metric_types: stored as an attribute; not otherwise used.
+            metric_types: metric name.
+            experiment_id: stored as an attribute; not otherwise used.
+            array: the records are array (pressure-binned) metrics.
         """
         self.init_datetime = datetime.now()
         self.experiment_name = experiment_name
@@ -151,6 +196,17 @@ class GSIConvTimeSeries(object):
                 array=self.array)
         
     def build(self):
+        """Group the time stamps and values by metric, instrument and usage.
+
+        Fills self.timestamp_dict and self.value_dict as
+        [metric][metric_instrument_name][usage] -> list (usage 'asm', 'mon' or
+        'rej') from the rows whose expt_name is self.experiment_name; rows whose
+        metric, instrument or usage has no entry (e.g. instrument None) raise
+        KeyError. For array metrics, the pressure-level bounds of each row (the
+        first two array coordinate labels, e.g. 'plev_bot' and 'plev_top') are
+        stored in self.pressure_levs_dict, and a ValueError is raised if a row
+        disagrees with the values already stored.
+        """
         
         self.timestamp_dict = dict()
         self.value_dict = dict()
@@ -194,5 +250,6 @@ class GSIConvTimeSeries(object):
                 self.value_dict[row_metric_name][row.metric_instrument_name][row.usage].append(row.value)
         
     def print_init_time(self):
+        """Print the date and time at which this object was created."""
         print("GSIConvTimeSeries object init date and time: ",
               f"{self.init_datetime}")
