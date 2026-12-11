@@ -16,8 +16,39 @@ import pandas as pd
 from mpi4py import MPI
 
 from score_plotting.core_scripts import soca_diags_timeseries
+from score_plotting.core_scripts import plot_config
+from score_plotting.core_scripts import satellite_names
 
 HOURS_PER_DAY = 24. # hours
+DATE_FORMAT = '%Y-%m-%d %H:%M:%S'
+
+def align_to_time_domain(timeseries, time_domain, da_cycle, how='mean'):
+    """Place a timeseries on the DA cycle grid of time_domain.
+
+    Each valid time is moved to the nearest grid time, so records valid at
+    the cycle time (e.g. 12Z) and records valid at the median observation
+    time (e.g. 10:41) are plotted alike. Values that fall on the same grid
+    time (e.g. four 6-hourly records with a 24 h da_cycle) are averaged, or
+    summed if how is 'sum' (for observation counts); grid times without data
+    are NaN, which breaks the lines. Valid times more than half a cycle outside time_domain are dropped.
+    """
+    grid = time_domain.index
+    if timeseries.empty or grid.empty:
+        return pd.Series(np.nan, index=grid)
+    cycle = pd.Timedelta(hours=da_cycle)
+    times = pd.DatetimeIndex(timeseries.index)
+    if times.tz is not None:
+        times = times.tz_convert(None)
+    ncycles = np.floor((times - grid[0]) / cycle + 0.5)
+    cycle_times = grid[0] + pd.to_timedelta(ncycles * da_cycle, unit='h')
+    grouped = timeseries.astype(float).groupby(cycle_times)
+    if how == 'sum':
+        aligned = grouped.sum(min_count=1)
+    elif how == 'mean':
+        aligned = grouped.mean()
+    else:
+        raise ValueError(f"how must be 'mean' or 'sum', not {how!r}")
+    return aligned.reindex(grid)
 
 def config():
     """Add experiment name entries to experiment_list and
@@ -39,6 +70,7 @@ def config():
         'experiment_list': [
             'replay_observer_diagnostic_v1.1',
             '3dvar_coupledreanl_scoutrun_v2',
+            '3dvar_coupledreanl_scoutrun_v2_osst',
             '3dvar_coupledreanl_scoutrun_sfs',
             '3dvar_coupledreanl_scoutrun_sfsv3'
                          ],
@@ -72,6 +104,15 @@ def config():
             'ls2': '--',
             'zorder':2
             },
+        '3dvar_coupledreanl_scoutrun_v2_osst' : {
+            'color' : 'orange',
+            'color2': '#9b8d62',
+            'marker': '+',
+            'ls': '-',
+            'lw': 0.5,
+            'ls2': '--',
+            'zorder':3
+            },
         '3dvar_coupledreanl_scoutrun_sfs' : {
             'color' : 'orange',
             'color2': '#9b8d62',
@@ -98,7 +139,7 @@ def config():
         'units': {'seaSurfaceTemperature': r'$^{\circ}$C',
                   'seaIceFraction': 'unitless'},
         #'variable_list': ['waterTemperature'],
-        'start_date': '1978-10-01 00:00:00',
+        'start_date': '1978-10-01 12:00:00', # first DA cycle of the time grid
         'stop_date': '2026-09-30 23:59:59',
     }
     
@@ -109,6 +150,8 @@ def config():
     friendly_names_dict={"3dvar_coupledreanl_scoutrun_1979streamv1_test1": "weakly coupled 1979stream (3DVar)",
                          '3dvar_coupledreanl_scoutrun_v1_test1': "weakly coupled scout (3DVar)",
                          '3dvar_coupledreanl_scoutrun_v2': 'scout-2',
+                         '3dvar_coupledreanl_scoutrun_v2_osst': 'scout-2-osst',
+                         "replay_observer_diagnostic_v1.1": "Replay",
                          "osd": "ocean station data (OSD)",
                          "xbt": "expendable bathythermograph (XBT)",
                          "ctd": "conductivity-temperature-depth (CTD)",
@@ -122,9 +165,9 @@ def config():
                          "3dvar_coupledreanl_scoutrun_sfsv3": 'SFSv0.3',
                          }
                          
-    return(config_dict, friendly_names_dict)
+    return plot_config.add_experiments(config_dict, friendly_names_dict, 'soca')
     
-def parse_arguments():
+def parse_arguments(default_da_cycle=24.):
     parser = argparse.ArgumentParser(
         description='Script to create SOCA diagnostics timeseries figures for '
                     'ocean monitoring')
@@ -149,9 +192,9 @@ def parse_arguments():
     parser.add_argument('--soca_stage', type=int, default=1,
                         help='SOCA analysis iteration (1==ombg, 2==oman)')
                         
-    # Add DA cycle as an argument (optional, default to 6.0)
-    parser.add_argument('--da_cycle', type=float, default=24.,
-                        help='The DA cycle duration in hours (default: 6.0)')
+    # Add DA cycle as an argument
+    parser.add_argument('--da_cycle', type=float, default=default_da_cycle,
+                        help='The DA cycle duration in hours (default: 6 for SST, 24 otherwise)')
     
     # Add days to smooth as an argument (optional, default to 8.0)
     parser.add_argument('--days_to_smooth', type=float, default=8.,
@@ -262,6 +305,10 @@ class SOCADiagsFit2ObsFig(object):
             )
         )
     
+    def align_to_time_domain(self, timeseries, how='mean'):
+        return align_to_time_domain(timeseries, self.time_domain, self.da_cycle,
+                                    how=how)
+
     def build_timeseries(self, interactive_figure=False, ncols=3,
                          da_cycle = 6., # hours
                          days_to_smooth = 1., # days
@@ -271,11 +318,6 @@ class SOCADiagsFit2ObsFig(object):
         self.da_cycle = da_cycle
         self.config_figure_params(days_to_smooth=days_to_smooth)
         figsize_width = 4.5 * ncols
-        
-        #TODO: need to change figsize_length so that it only counts sensors
-        # 
-        figsize_length = 4.53 * len(self.sensor_list)
-        
         
         output_dir = self.config_dict['output_path']
         locator = mdates.AutoDateLocator(minticks=8, maxticks=10)
@@ -295,13 +337,7 @@ class SOCADiagsFit2ObsFig(object):
             self.group = 'oman'
         
         for variable in self.variable_list:
-            
-            # instantiate figure here    
-            self.fig, self.axes = plt.subplots(len(self.sensor_list), ncols, sharex=True,sharey=False,
-                                     squeeze=False,
-                                     figsize=(figsize_width, figsize_length))
-            
-            axes_row = 0
+            row_list = list() # one figure row per (sensor, satellite, level)
             for sensor in sorted(self.sensor_list):
                 self.max_yerr=0.
                 
@@ -337,13 +373,31 @@ class SOCADiagsFit2ObsFig(object):
                                 self.experiment_timeseries_dict[experiment].pop(metric, None)
                                 warnings.warn(f'missing {sensor} {variable} records for '
                                               f'{experiment} experiment: {metric}')
-                
+                    
+                    # one row per satellite and level (one empty row if the sensor has no records)
+                    sensor_df = self.data_frame[self.data_frame['name'].isin(metric_list)]
+                    for sat_short_name, level in sorted(set(zip(sensor_df['sat_short_name'], sensor_df['level'])), key=str) or [(None, None)]:
+                        row_list.append((sensor, sat_short_name, level, self.experiment_timeseries_dict))
+            
+            axes_row = 0
+            figsize_length = 4.53 * len(row_list)
+            
+            # instantiate figure here    
+            self.fig, self.axes = plt.subplots(len(row_list), ncols, sharex=True,sharey=False,
+                                     squeeze=False,
+                                     figsize=(figsize_width, figsize_length))
+                                     
+            for sensor, sat_short_name, level, experiment_timeseries_dict in row_list:
+                    self.experiment_timeseries_dict = experiment_timeseries_dict
+                    sat_level = ' '.join(str(x) for x in (satellite_names.get_longname(sat_short_name), level) if pd.notna(x) and x != 'unknown')
+                    row_title = f'{self.friendly_names_dict[sensor]}\n{sat_level}'
+                    
                     self.db_name = os.getenv('SCORE_POSTGRESQL_DB_NAME')        
                     
                     # subplot titles
-                    self.axes[axes_row, 0].set_title(f'Bias: {self.friendly_names_dict[sensor]}')
-                    self.axes[axes_row, 1].set_title(f'RMSE: {self.friendly_names_dict[sensor]}')
-                    self.axes[axes_row, 2].set_title(f'N obs: {self.friendly_names_dict[sensor]}')
+                    self.axes[axes_row, 0].set_title(f'Bias: {row_title}')
+                    self.axes[axes_row, 1].set_title(f'RMSE: {row_title}')
+                    self.axes[axes_row, 2].set_title(f'N obs: {row_title}')
         
                     # vertical axes labels
                     units = self.config_dict['units'][variable]
@@ -368,7 +422,7 @@ class SOCADiagsFit2ObsFig(object):
                     self.axes[axes_row, 2].tick_params(axis='x', which='both', top=True, bottom=True,
                                              labelbottom=True)
                     
-                    self.plot_data(axes_row, variable, sensor)
+                    self.plot_data(axes_row, variable, sensor, f'{sat_short_name}_{level}')
                     
                     for col_idx in range(ncols):
                         if self.dark_theme:
@@ -453,7 +507,7 @@ class SOCADiagsFit2ObsFig(object):
                 plt.savefig(os.path.join(output_dir, fig_title), dpi=300)
             plt.close()
     
-    def plot_data(self, axes_row, variable, sensor,
+    def plot_data(self, axes_row, variable, sensor, sat_level,
                      alpha_foreground=0.9,
                      alpha_background=0.5,):    
         
@@ -462,7 +516,7 @@ class SOCADiagsFit2ObsFig(object):
             for full_stat_name, timeseries_data in timeseries_dict.items():
                 for stat_label, value_dict in timeseries_data.value_dict.items():
                     
-                    if stat_label == f'mean_{variable}_{self.group}' and sensor in timeseries_data.timestamp_dict[stat_label].keys():
+                    if stat_label == f'mean_{variable}_{sat_level}_{self.group}' and value_dict.get(sensor):
                         """ mean error plot
                         """
                         bias_timeseries = pd.Series(
@@ -475,26 +529,27 @@ class SOCADiagsFit2ObsFig(object):
                         std_timeseries = pd.Series(
                             data=np.array(
                                 timeseries_dict[f'StdDev_{variable}_{sensor}_{self.group}'].value_dict[
-                                    f'StdDev_{variable}_{self.group}'][sensor]
+                                    f'StdDev_{variable}_{sat_level}_{self.group}'][sensor]
                             ),
                             index=timeseries_dict[f'StdDev_{variable}_{sensor}_{self.group}'].timestamp_dict[
-                                f'StdDev_{variable}_{self.group}'][sensor]
+                                f'StdDev_{variable}_{sat_level}_{self.group}'][sensor]
                         ).astype(float)
                         
                         nobs_used_timeseries = pd.Series(
                             data=np.array(
                                 timeseries_dict[f'count_{variable}_{sensor}_{self.group}'].value_dict[
-                                    f'count_{variable}_{self.group}'][sensor]
+                                    f'count_{variable}_{sat_level}_{self.group}'][sensor]
                             ),
                             index=timeseries_dict[f'count_{variable}_{sensor}_{self.group}'].timestamp_dict[
-                                f'count_{variable}_{self.group}'][sensor]
+                                f'count_{variable}_{sat_level}_{self.group}'][sensor]
                         ).astype(float)
 
-                        standard_errs = std_timeseries / np.sqrt(nobs_used_timeseries)
+                        bias_timeseries = self.align_to_time_domain(bias_timeseries)
+                        std_timeseries = self.align_to_time_domain(std_timeseries)
+                        nobs_used_timeseries = self.align_to_time_domain(
+                            nobs_used_timeseries, how='sum')
 
-                        bias_timeseries = bias_timeseries.combine_first(
-                            self.time_domain
-                        )
+                        standard_errs = std_timeseries / np.sqrt(nobs_used_timeseries)
                         
                         mean_values_smooth = bias_timeseries.rolling(
                             window=self.window_size,
@@ -503,12 +558,8 @@ class SOCADiagsFit2ObsFig(object):
                             #win_type='triang'
                         ).mean()
                         
-                        yerr_bot = (
-                            bias_timeseries - standard_errs
-                        ).combine_first(self.time_domain)
-                        yerr_top = (
-                            bias_timeseries + standard_errs
-                        ).combine_first(self.time_domain)
+                        yerr_bot = bias_timeseries - standard_errs
+                        yerr_top = bias_timeseries + standard_errs
                         
                         self.axes[axes_row, 0].fill_between(
                             yerr_bot.index,
@@ -539,7 +590,7 @@ class SOCADiagsFit2ObsFig(object):
 
                         self.axes[axes_row,0].legend(loc='upper right')
                 
-                    elif stat_label == f'rms_{variable}_{self.group}' and sensor in timeseries_data.timestamp_dict[stat_label].keys():
+                    elif stat_label == f'rms_{variable}_{sat_level}_{self.group}' and value_dict.get(sensor):
                         """RMS error plot
                         """
                         rmse_timeseries = pd.Series(
@@ -552,10 +603,10 @@ class SOCADiagsFit2ObsFig(object):
                         mean_obs_err_timeseries = pd.Series(
                             data=np.array(
                                 timeseries_dict[f'mean_{variable}_{sensor}_ObsError'].value_dict[
-                                    f'mean_{variable}_ObsError'][sensor]
+                                    f'mean_{variable}_{sat_level}_ObsError'][sensor]
                             ),
                             index=timeseries_dict[f'mean_{variable}_{sensor}_ObsError'].timestamp_dict[
-                                f'mean_{variable}_ObsError'][sensor]
+                                f'mean_{variable}_{sat_level}_ObsError'][sensor]
                         ).astype(float)
 
                         self.max_yerr = np.max(
@@ -563,9 +614,7 @@ class SOCADiagsFit2ObsFig(object):
                             initial=self.max_yerr
                         )
                         
-                        rmse_timeseries = rmse_timeseries.combine_first(
-                            self.time_domain
-                        )
+                        rmse_timeseries = self.align_to_time_domain(rmse_timeseries)
                         
                         rmse_values_smooth = rmse_timeseries.rolling(
                             window=self.window_size,
@@ -601,7 +650,7 @@ class SOCADiagsFit2ObsFig(object):
                             zorder=3
                         )
                                         
-                    elif stat_label == f'count_{variable}_{self.group}' and sensor in timeseries_data.timestamp_dict[stat_label].keys():
+                    elif stat_label == f'count_{variable}_{sat_level}_{self.group}' and value_dict.get(sensor):
                         nobs_used_timeseries = pd.Series(
                             data=np.array(
                                 value_dict[sensor]
@@ -609,9 +658,8 @@ class SOCADiagsFit2ObsFig(object):
                             index=timeseries_data.timestamp_dict[stat_label][sensor]
                         ).astype(float)
 
-                        nobs_used_timeseries = nobs_used_timeseries.combine_first(
-                            self.time_domain
-                        )
+                        nobs_used_timeseries = self.align_to_time_domain(
+                            nobs_used_timeseries, how='sum')
                         
                         nobs_used_smooth = nobs_used_timeseries.rolling(
                             window=self.window_size,
@@ -647,8 +695,8 @@ class SOCADiagsFit2ObsFig(object):
                             zorder=3
                         )       
 
-def prun(experiment_list=None, sensor_list=None, variable_list=None, start_date=None, stop_date=None, region=None):
-    args = parse_arguments()
+def prun(experiment_list=None, sensor_list=None, variable_list=None, start_date=None, stop_date=None, region=None, da_cycle=24.):
+    args = parse_arguments(default_da_cycle=da_cycle)
     soca_stage = args.soca_stage
     
     # Initialize MPI
@@ -689,13 +737,16 @@ def prun(experiment_list=None, sensor_list=None, variable_list=None, start_date=
             
     # Rank 0 prepares the data
     if rank == 0:
+        # records valid within half a DA cycle of start_date or stop_date
+        # belong to the first or last plotted cycle
+        half_cycle = pd.Timedelta(hours=0.5 * args.da_cycle)
         global_data_frame = get_data_frame(
             experiment_list,
             sensor_list,
             variable_list,
             region=region,
-            start_date=start_date,
-            stop_date=stop_date,
+            start_date=(pd.Timestamp(start_date) - half_cycle).strftime(DATE_FORMAT),
+            stop_date=(pd.Timestamp(stop_date) + half_cycle).strftime(DATE_FORMAT),
             soca_it=soca_stage)
 
         # Split the data by variable (one part per variable)
@@ -762,6 +813,7 @@ def main(start_date=None, stop_date=None):
     """
     prun(sensor_list=['multiple','avhrr', 'viirs'],
          variable_list=['seaSurfaceTemperature'],
+         da_cycle=6.,
          start_date=start_date,
          stop_date=stop_date)
     prun(sensor_list=['amsr2', 'ssmis'],

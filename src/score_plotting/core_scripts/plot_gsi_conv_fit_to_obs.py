@@ -20,6 +20,7 @@ import pandas as pd
 from mpi4py import MPI
 
 from score_plotting.core_scripts import gsistats_conv_timeseries
+from score_plotting.core_scripts import plot_config
 
 HOURS_PER_DAY = 24. # hours
 P_TEST_LEVEL = 0.01
@@ -50,8 +51,9 @@ def config():
             'scout_run_v1',
             '3dvar_coupledreanl_scoutrun_v1_test1',
             '3dvar_coupledreanl_scoutrun_v2',
-            '3dvar_coupledreanl_scoutrun_restart_v21',
-            '3dvar_coupledreanl_scoutrun_test3restart_v22',
+            '3dvar_coupledreanl_scoutrun_v2_osst',
+            #'3dvar_coupledreanl_scoutrun_restart_v21',
+            #'3dvar_coupledreanl_scoutrun_test3restart_v22',
             '3dvar_coupledreanl_scoutrun_sfsv3',
                          ],
         
@@ -113,7 +115,7 @@ def config():
                 'ls2': '--',
                 'zorder':2
             },
-            '3dvar_coupledreanl_scoutrun_restart_v21' : {
+            '3dvar_coupledreanl_scoutrun_v2_osst' : {
                 'color' : 'orange',
                 'color2': '#9b8d62',
                 'marker': '+',
@@ -193,13 +195,14 @@ def config():
             "replay_observer_diagnostic_overlap": "UFS-replay-overlap",
             "3dvar_coupledreanl_scoutrun_v1_test1": "scout-1",
             '3dvar_coupledreanl_scoutrun_v2': "scout-2",
+            '3dvar_coupledreanl_scoutrun_v2_osst': "scout-2-osst",
             'cfsr':"CFSR",
             '3dvar_coupledreanl_scoutrun_restart_v21':"scout-2r",
             '3dvar_coupledreanl_scoutrun_test3restart_v22' :"scout-2t3r",
             '3dvar_coupledreanl_scoutrun_sfsv3': "SFSv0.3"
                          }
                          
-    return(config_dict, friendly_names_dict)
+    return plot_config.add_experiments(config_dict, friendly_names_dict, 'conv')
     
 def parse_arguments():
     parser = argparse.ArgumentParser(

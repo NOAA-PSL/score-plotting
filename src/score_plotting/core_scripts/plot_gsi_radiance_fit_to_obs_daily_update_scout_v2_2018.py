@@ -1,47 +1,13 @@
 #!/usr/bin/env python
 
-""" wrapper to call plot_gsi_radiance_fit_to_obs figure
-generation for a subset of sensors for the replay overlap experiment
+""" wrapper to make the 'radiance_daily' figures for stream 2018;
+dates are set in src/score_plotting/plot_config.yaml
 """
 
-from score_plotting.core_scripts import plot_gsi_radiance_fit_to_obs
+from score_plotting.core_scripts import plot_stream
 
 def main():
-    plot_gsi_radiance_fit_to_obs.prun(
-        sensor_list = [
-            # microwave sounders:
-            'amsua',
-            'amsub',
-            'atms',
-            'ssmi',
-            'ssmis',
-            # infrared sounders:
-            'airs',
-            # TIROS operational vertical sounders (TOVS):
-            'hirs2',
-            'hirs3',
-            'hirs4',
-            'ssu',
-            'msu',
-            # Advanced Very-High-Resolution Radiometers:
-            'avhrr2',
-            'avhrr3',
-            # others
-            'gmi',
-            'mhs',
-            'saphir',
-            'sndr',
-            'sndrD1',
-            'sndrD2',
-            'sndrD3',
-            'sndrD4',
-            'amsre',
-            'amrs2',
-            'tmi'
-        ],
-        start_date='2017-10-01 00:00:00',
-        stop_date='2022-10-01 00:00:00'
-    )
+    plot_stream.run('radiance_daily', '2018')
 
 if __name__=='__main__':
     main()

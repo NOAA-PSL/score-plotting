@@ -16,6 +16,7 @@ import pandas as pd
 from mpi4py import MPI
 
 from score_plotting.core_scripts import gsistats_timeseries
+from score_plotting.core_scripts import plot_config
 from score_plotting.core_scripts.instrument_channel_nums import get_instrument_channels
 from score_plotting.core_scripts.instrument_channel_nums import get_instrument_longnames
 from score_plotting.core_scripts import satellite_names
@@ -47,8 +48,9 @@ def config():
                             'scout_run_v1',
                             '3dvar_coupledreanl_scoutrun_v1_test1',
                             '3dvar_coupledreanl_scoutrun_v2',
-                            '3dvar_coupledreanl_scoutrun_restart_v21',
-                            '3dvar_coupledreanl_scoutrun_test3restart_v22',
+                            '3dvar_coupledreanl_scoutrun_v2_osst',
+                            #'3dvar_coupledreanl_scoutrun_restart_v21',
+                            #'3dvar_coupledreanl_scoutrun_test3restart_v22',
                             '3dvar_coupledreanl_scoutrun_sfsv3',
                          ],
         
@@ -94,7 +96,7 @@ def config():
                 'ls': '-',
                 'lw': 0.5
             },
-            '3dvar_coupledreanl_scoutrun_restart_v21' : {
+            '3dvar_coupledreanl_scoutrun_v2_osst' : {
                 'color' : 'orange',
                 'ls': '-',
                 'lw': 0.5
@@ -127,6 +129,7 @@ def config():
                          "replay_observer_diagnostic_overlap": "UFS-replay-overlap",
                          "3dvar_coupledreanl_scoutrun_v1_test1": "scout-1",
                          '3dvar_coupledreanl_scoutrun_v2': "scout-2",
+                         '3dvar_coupledreanl_scoutrun_v2_osst': "scout-2-osst",
                          '3dvar_coupledreanl_scoutrun_test3restart_v22': "scout-2t3r",
                          '3dvar_coupledreanl_scoutrun_restart_v21': "scout-2r",
                          "std_GSIstage_1": "STD",
@@ -135,7 +138,7 @@ def config():
                          "sqrt_bias_GSIstage_1": "RMSE",
                          "3dvar_coupledreanl_scoutrun_sfsv3": "SFSv0.3"}
                          
-    return(config_dict, friendly_names_dict)
+    return plot_config.add_experiments(config_dict, friendly_names_dict, 'radiance')
     
 def parse_arguments():
     parser = argparse.ArgumentParser(
