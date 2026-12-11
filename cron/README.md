@@ -29,10 +29,21 @@ cron/install.sh -n --set SCORE_MONITORING_DIR=/media/darr/src/score-monitor-beta
 cron/install.sh    --set SCORE_MONITORING_DIR=/media/darr/src/score-monitor-beta
 ```
 
-* Beta jobs run the beta checkout's code: `cron/submit.sh` passes the checkout
-  to the job, and the batch scripts put its `src/` first on `PYTHONPATH`. No
-  `pip install` of the beta checkout is needed, and the environment's installed
-  copy (production) is not changed.
+* Jobs installed with `cron/install.sh` run their own checkout's code:
+  `cron/submit.sh` passes the checkout to the job, and the batch scripts put its
+  `src/` first on `PYTHONPATH`. This holds whichever checkout is installed in
+  the micromamba environment.
+* If the beta checkout is installed into the shared environment
+  (`pip install -e .`), it replaces production's installed copy for everything
+  that does not go through `cron/install.sh`: manual runs, and hand-written
+  crontab lines such as the old `sbatch .../score-plot/batch_scripts/...` and
+  `python .../plot_file_counts.py` lines, which would then run the beta code.
+  Install production's crontab with `cron/install.sh` too (from
+  `/media/darr/src/score-plot`, once it has `cron/`), or reinstall the
+  production checkout into the environment after the test.
+* score-monitoring is not installed: the dashboard job runs
+  `$SCORE_MONITORING_DIR/scripts/obs_usage_dashboard.py` from the clone with the
+  environment's python (it only needs matplotlib and numpy).
 * With the default `SCORE_PLOTTING_RESULTS`, beta writes the same figures as
   production. A job is skipped while a job of the same name (from either
   checkout) is queued or running, so the two never write at the same time, but
