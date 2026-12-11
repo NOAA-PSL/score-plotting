@@ -1,26 +1,27 @@
 #### matplotlib style file for AGU figures
 
 ### FONT
-font.size : 11
-font.family : sans-serif
-font.sans-serif : Roboto, Arial, Helvetica
+font.size: 12
+font.family: serif
+font.sans-serif: Helvetica Neue, FreeSans, Roboto, Arial, Helvetica
+font.serif: Noto Serif CJK JP
 
 ### TEXT
 #text.usetex : True
 
 ### AXES
-axes.titlesize : 11
-axes.labelsize : 11
+axes.titlesize : 12
+axes.labelsize : 12
 
 ### TICKS
-xtick.labelsize : 11
-ytick.labelsize : 11
+xtick.labelsize : 12
+ytick.labelsize : 12
 
 ### Legend
-legend.fontsize : 11
+legend.fontsize : 12
 
 ### FIGURE
-figure.titlesize : 11
+figure.titlesize : 12
 figure.figsize : 7.48, 4.53
 
 ### SAVING FIGURES
