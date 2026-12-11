@@ -70,6 +70,26 @@ $ pip install -e . # editable installation into active enviroment, useful for de
 ```sh
 $ pip install -t [TARGET_DIR] --upgrade . # target installation into TARGET_DIR, useful for deploying for cylc workflows (see https://cylc.github.io/cylc-doc/stable/html/tutorial/runtime/introduction.html#id3)`
 ```
+# Production branch
+`production` is the branch the operational figure jobs run from. While changes
+are in review, it holds the open pull requests (the review stack plus any
+others), merged so that every commit keeps its author. It only moves forward
+(it is never rewritten), and every update is tagged `production/<UTC timestamp>`.
+
+* Do not commit to `production` directly: open a pull request (a draft is
+  fine) and include its branch in the next sync.
+* Merge the latest pull request branches into production (shows the changes
+  and asks before pushing; `-n` for a dry run):
+```sh
+$ tools/sync_production.sh TOP_OF_REVIEW_STACK [OTHER_PR_BRANCH ...]
+```
+* On the production host, update with `git pull --ff-only` (reinstall unless
+  score-plotting was installed with `pip install -e .`). To roll back, check
+  out an earlier tag (`git checkout production/<timestamp>`), then fix forward
+  with a pull request.
+* Land pull requests with a merge commit (not squash), so every commit and its
+  author stay in the history.
+
 # Interacting with score-db
 Please reference the score-db repository [documentation](https://github.com/NOAA-PSL/score-db?tab=readme-ov-file#using-the-apis-to-interact-with-score-db)
 for more information about how to use the APIs.
