@@ -19,18 +19,9 @@ mpiexec python -m score_plotting.core_scripts.plot_soca_diags_fit_to_obs /media/
 #temporary copy to deliver SST results to web
 #cp /media/darr/results/figures/gdas_ocean_diags_error_timeseries/gdas_ocean_seaSurfaceTemperature_omb.png /media/darr/results/figures/gdas_ocean_diags_error_timeseries/gdas_ocean_waterTemperature_omb.png
 
-mpiexec python -m score_plotting.core_scripts.plot_soca_diags_fit_to_obs_2023 /media/darr/results/figures/gdas_ocean_diags_error_timeseries_2023
+# streams and their dates are set in src/score_plotting/plot_config.yaml
+STREAMS=$(python -m score_plotting.core_scripts.plot_stream list)
 
-mpiexec python -m score_plotting.core_scripts.plot_soca_diags_fit_to_obs_2018 /media/darr/results/figures/gdas_ocean_diags_error_timeseries_2018
-
-mpiexec python -m score_plotting.core_scripts.plot_soca_diags_fit_to_obs_2013 /media/darr/results/figures/gdas_ocean_diags_error_timeseries_2013
-
-mpiexec python -m score_plotting.core_scripts.plot_soca_diags_fit_to_obs_2008 /media/darr/results/figures/gdas_ocean_diags_error_timeseries_2008
-
-mpiexec python -m score_plotting.core_scripts.plot_soca_diags_fit_to_obs_2003 /media/darr/results/figures/gdas_ocean_diags_error_timeseries_2003
-
-mpiexec python -m score_plotting.core_scripts.plot_soca_diags_fit_to_obs_1997 /media/darr/results/figures/gdas_ocean_diags_error_timeseries_1997
-
-mpiexec python -m score_plotting.core_scripts.plot_soca_diags_fit_to_obs_1993 /media/darr/results/figures/gdas_ocean_diags_error_timeseries_1993
-
-mpiexec python -m score_plotting.core_scripts.plot_soca_diags_fit_to_obs_1988 /media/darr/results/figures/gdas_ocean_diags_error_timeseries_1988
+for stream in $STREAMS; do
+    mpiexec python -m score_plotting.core_scripts.plot_stream soca $stream /media/darr/results/figures/gdas_ocean_diags_error_timeseries_$stream
+done
