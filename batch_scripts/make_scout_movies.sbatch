@@ -13,6 +13,12 @@
 source $HOME/.bash_profile
 micromamba activate "${SCORE_PLOTTING_ENV:-darr_score_sqlalchemy1_dev_env}"
 
+# run the code of the checkout that submitted the job (cron/submit.sh sets
+# SCORE_PLOTTING), not whichever copy is installed in the environment
+if [[ -n ${SCORE_PLOTTING:-} ]]; then
+    export PYTHONPATH="$SCORE_PLOTTING/src${PYTHONPATH:+:$PYTHONPATH}"
+fi
+
 # Movies of the scout monitoring workflow's map frames, one line per movie:
 #   movie NAME FRAMES   makes $RESULTS/NAME.mpg from the frames matching
 #                       $SCOUT_WORK/FRAMES, in time order, and moves the

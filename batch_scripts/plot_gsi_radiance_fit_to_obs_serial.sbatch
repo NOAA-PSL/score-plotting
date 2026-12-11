@@ -14,6 +14,12 @@
 source $HOME/.bash_profile
 micromamba activate "${SCORE_PLOTTING_ENV:-darr_score_sqlalchemy1_dev_env}"
 
+# run the code of the checkout that submitted the job (cron/submit.sh sets
+# SCORE_PLOTTING), not whichever copy is installed in the environment
+if [[ -n ${SCORE_PLOTTING:-} ]]; then
+    export PYTHONPATH="$SCORE_PLOTTING/src${PYTHONPATH:+:$PYTHONPATH}"
+fi
+
 # figures go under $SCORE_PLOTTING_RESULTS/figures (see cron/crontab)
 FIGURES=${SCORE_PLOTTING_RESULTS:-/media/darr/results}/figures
 #which mpirun

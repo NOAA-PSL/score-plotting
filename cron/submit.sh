@@ -8,6 +8,9 @@ usage: cron/submit.sh JOB [SBATCH_OPTION ...]
 Submit batch_scripts/JOB.sbatch with sbatch, for cron:
   - Skips the submission if a job with the same name (the script's
     --job-name) is still queued or running, so slow jobs do not pile up.
+  - Runs the code of this checkout (the job gets SCORE_PLOTTING set to it,
+    and the batch scripts put its src/ first on PYTHONPATH), so several
+    checkouts, e.g. production and a beta test, can run side by side.
   - Submits from $SCORE_PLOTTING_LOG_DIR (default
     $SCORE_PLOTTING_RESULTS/logs/batch), so the script's log files go
     there instead of the home directory.
@@ -38,6 +41,7 @@ shift
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 script=$repo/batch_scripts/$job.sbatch
 [[ -f $script ]] || die "no batch script $script"
+export SCORE_PLOTTING=$repo
 
 results=${SCORE_PLOTTING_RESULTS:-/media/darr/results}
 log_dir=${SCORE_PLOTTING_LOG_DIR:-$results/logs/batch}
@@ -73,4 +77,4 @@ if ! jobid=$(cd "$log_dir" && sbatch --parsable "${options[@]}" "$@" "$script" 2
     log "not submitted: sbatch failed: $jobid"
     die "$job not submitted: sbatch failed: $jobid"
 fi
-log "submitted job ${jobid%%;*}"
+log "submitted job ${jobid%%;*} from $repo"
