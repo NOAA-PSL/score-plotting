@@ -29,8 +29,5 @@ for stream in $STREAMS; do
     mpiexec python -m score_plotting.core_scripts.plot_stream conv $stream --gsi_stage 2 /media/darr/results/figures/gdas_gsi_conv_fit2obs_error_timeseries_$stream
 done
 
-#mpiexec python -m score_plotting.core_scripts.plot_gsi_conv_fit_to_obs_scout_v2_restart_1997 /media/darr/results/figures/gdas_gsi_conv_fit2obs_error_timeseries_1997_restart
-#mpiexec python -m score_plotting.core_scripts.plot_gsi_conv_fit_to_obs_scout_v2_restart_1997 --gsi_stage 2 /media/darr/results/figures/gdas_gsi_conv_fit2obs_error_timeseries_1997_restart
-
 mpiexec python -m score_plotting.core_scripts.plot_gsi_conv_fit_to_obs_rod /media/darr/results/figures/gdas_gsi_conv_fit2obs_error_timeseries_rod
 mpiexec python -m score_plotting.core_scripts.plot_gsi_conv_fit_to_obs_rod --gsi_stage 2 /media/darr/results/figures/gdas_gsi_conv_fit2obs_error_timeseries_rod

@@ -21,6 +21,3 @@ for stream in $STREAMS; do
     mpiexec python -m score_plotting.core_scripts.plot_stream radiance_daily $stream /media/darr/results/figures/brightness_temperature_error_timeseries_weakly_coupled_scout_$stream
     mpiexec python -m score_plotting.core_scripts.plot_stream radiance_daily $stream --gsi_stage 2 /media/darr/results/figures/brightness_temperature_error_timeseries_weakly_coupled_scout_$stream
 done
-
-#mpiexec python -m score_plotting.core_scripts.plot_gsi_radiance_fit_to_obs_daily_update_scout_v21 /media/darr/results/figures/brightness_temperature_error_timeseries_weakly_coupled_scout_1997_restart
-#mpiexec python -m score_plotting.core_scripts.plot_gsi_radiance_fit_to_obs_daily_update_scout_v21 --gsi_stage 2 /media/darr/results/figures/brightness_temperature_error_timeseries_weakly_coupled_scout_1997_restart
