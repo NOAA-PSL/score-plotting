@@ -326,10 +326,6 @@ class GSIRadianceFit2ObsFig(object):
                 else:
                     title_str1 = "]"
                     
-                #fig.suptitle(f"{title_str0}{title_str1}")
-                #axes[-1, 0].set_xlabel = 'Cycle date (Gregorian)'
-                #axes[-1, 1].set_xlabel = 'Cycle date (Gregorian)'
-                #axes[-1, 2].set_xlabel = 'Cycle date (Gregorian)'
             
                 for row, sat_sensor in enumerate(sorted(sat_set)):
                     sat_short_name = sat_sensor.split('_')[:-1][0]
@@ -344,16 +340,11 @@ class GSIRadianceFit2ObsFig(object):
                     axes[row, 0].set_ylabel('Brightness temperature mean error (K)')
                     axes[row, 1].set_ylabel('Brightness temperature RMS error (K)')
                     axes[row, 2].set_ylabel('Number of observations used')
-                    #rejection_ratio_ax = axes[row, 2].twinx()
-                    #rejection_ratio_ax.set_ylabel('Percentage of observations tossed (%)')
                     if self.dark_theme:
                         axes[row, 0].axhline(color='#A2A4A3', lw=0.5)
                     else:
                         axes[row, 0].axhline(color='black', lw=0.5)
 
-                    #rejection_ratio_ax.set_ylim(0, 100)
-                    #rejection_ratio_ax.set_yticks(np.arange(0, 100.1, 20))                    
-                    #rejection_ratio_ax.set_yticks(np.arange(0, 100.1, 5), minor=True)
 
                     # Set ticks on both left and right vertical axes
                     axes[row, 0].tick_params(axis='y', which='both', left=True, right=True)
@@ -367,7 +358,6 @@ class GSIRadianceFit2ObsFig(object):
                     axes[row, 2].tick_params(axis='x', which='both', top=True, bottom=True,
                                              labelbottom=True)
                 
-                    #experiment_idx = 0
                     for experiment, timeseries_dict in self.experiment_timeseries_dict.items():
                         for full_stat_name, timeseries_data in timeseries_dict.items():
                             for stat_label, value_dict in timeseries_data.value_dict.items():
@@ -422,7 +412,6 @@ class GSIRadianceFit2ObsFig(object):
                                         window=self.window_size,
                                         min_periods=self.min_periods,
                                         center=True,
-                                        #win_type='triang'
                                     ).mean()
                                     
                                     yerr_bot = (
@@ -538,7 +527,6 @@ class GSIRadianceFit2ObsFig(object):
                                         window=self.window_size,
                                         min_periods=self.min_periods,
                                         center=True,
-                                        #win_type='triang'
                                     ).mean()
                                 
                                     axes[row, 1].plot(
@@ -566,7 +554,6 @@ class GSIRadianceFit2ObsFig(object):
                                             [experiment]['lw'],
                                         ls=':',
                                         zorder=3
-                                        #label=self.friendly_names_dict[experiment],
                                     )
                                     
                                     axes[row, 1].plot(
@@ -586,7 +573,6 @@ class GSIRadianceFit2ObsFig(object):
                                         zorder=3
                                     )
                                     
-                                    #axes[row,1].legend(loc='lower right')
                             
                                 elif stat_label == f'nobs_used_GSIstage_{self.gsi_it}' and sat_sensor in timeseries_data.timestamp_dict[stat_label].keys():
                                     """ nobs tossed and rejection ratio plot
@@ -620,7 +606,6 @@ class GSIRadianceFit2ObsFig(object):
                                         window=self.window_size,
                                         min_periods=self.min_periods,
                                         center=True,
-                                        #win_type='triang'
                                     ).mean()
                                     
                                     axes[row, 2].plot(
@@ -648,7 +633,6 @@ class GSIRadianceFit2ObsFig(object):
                                             [experiment]['lw'],
                                         ls=':',
                                         zorder=3
-                                        #label=f"{self.friendly_names_dict[experiment]}"
                                     )
                                     
                                     axes[row, 2].plot(
@@ -668,8 +652,6 @@ class GSIRadianceFit2ObsFig(object):
                                         zorder=3
                                     )
                                     
-                                    #axes[row,2].legend(loc='lower right')
-                                    #rejection_ratio_ax.legend(loc='upper right')
 
                                 for col_idx in range(ncols):
                                     if self.dark_theme:
@@ -678,7 +660,6 @@ class GSIRadianceFit2ObsFig(object):
                                     axes[row, col_idx].xaxis.set_major_formatter(formatter)
                                     axes[row, col_idx].xaxis.set_minor_locator(month_locator)
                                           
-                        #experiment_idx += 1
                 
                 for row, sat_sensor in enumerate(sorted(sat_set)):
                     # set ylim, ticks
@@ -853,12 +834,17 @@ def prun(experiment_list=None, sensor_list=None, start_date=None, stop_date=None
                                                                 dark_theme=args.dark_theme)
 
 def main():
+    """Make the fit-to-observation figures for every sensor in config().
+
+    usage: [mpiexec] python -m score_plotting.core_scripts.plot_gsi_radiance_fit_to_obs
+           [--sensor SENSOR] [--satellite SATELLITE] [--channel CHANNEL] [--gsi_stage N]
+           [other options, see --help] [figure_output_path]
+
+    Sensors are split across MPI ranks. To plot one sensor, use --sensor. To
+    plot a group of sensors, call prun(sensor_list=[...]) from a wrapper module,
+    or use one of the presets above: run_microwave_sounders(),
+    run_microwave_sounders2(), run_atms(), run_airs(), run_tovs(), run_avhrr().
     """
-    """
-    #run_avhrr()
-    #run_tovs()
-    #run_microwave_sounders2()
-    #run_atms()
     prun()
 
 if __name__ == "__main__":

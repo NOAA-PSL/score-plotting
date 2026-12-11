@@ -1,16 +1,16 @@
 #!/usr/bin/env python
 
-"""build GSI stats time series for plotting
+"""line plots of GSI radiance statistics (per channel, per experiment)
 
-usage: place this file in score-db/src, run using the python interpreter, i.e.
+usage:
 
-score-db/src$ python gsistats_timeseries.py
+$ python -m score_plotting.core_scripts.gsistats_plot_utils
 
-users shouldn't need to edit anything besides the run() function, which can
-be customized according to their needs
+users shouldn't need to edit anything besides the arguments of run_line_plot(),
+which can be customized according to their needs
 
-This script uses a matplotlib styesheet. To make the style sheet available to
-matplotlib, place the "agu_full.mplstyle" file in the "stylelib" direcotry under matplotlib.get_configdir(), which is usually either ~/.config/matplotlib/ or ~/.matplotlib/ (https://matplotlib.org/stable/users/explain/customizing.html#using-style-sheets)
+Figures use the matplotlib style sheet CONFIG_FILE from the package's
+style_lib directory (CONFIG_PATH).
 
 for any questions, please feel free to contact Adam Schneider 
 (Adam.Schneider@noaa.gov)
@@ -29,88 +29,24 @@ import colorcet as cc
 
 from score_db import score_db_base
 
-def run(make_plot=False, make_line_plot=True, select_array_metric_types=True,
-        select_sat_name=True,
-        experiment_list=['scout_run_v1',
-                         'NASA_GEOSIT_GSISTATS'
-                         #'scout_runs_gsi3dvar_1979stream'
-                     ],
-        array_metrics_list=['amsua_bias_post_corr_GSIstage_%',
-                            #'amsua_std_%',
-                            #'%_variance_%',
-                            #'amsua_use_%'
-                        ],
-        sat_name = 'NOAA 15',
-        channel_list = ['5','6','7'],
-        start_date = '1979-01-01 00:00:00',
-        stop_date = '2026-01-01 00:00:00'):
-    """modify the above input variables to configure and generate time series
-    data for various GSI related statistics
-        
-        experiment_list: list of experiments to plot in sequence
-        array_metrics_list: list of metrics to plot in sequence
-    """
+from score_plotting.core_scripts.gsistats_timeseries import GSIStatsTimeSeries
 
-    style_file = os.path.join(
-            CONFIG_PATH,
-            CONFIG_FILE
-    )
-    if make_plot or make_line_plot:
-        plt.style.use(style_file)
+CONFIG_PATH = os.path.join(
+        pathlib.Path(__file__).parent.parent.resolve(),
+        'style_lib'
+)
+CONFIG_FILE = 'agu_full.mplstyle'
 
-    if not select_array_metric_types:
-        array_metrics_list=['%_all_stats_%']
-    
-    for experiment_name in experiment_list:
-        for array_metric_type in array_metrics_list:
-            timeseries_data = GSIStatsTimeSeries(start_date, stop_date,
-                            experiment_name=experiment_name, 
-                            select_array_metric_types=select_array_metric_types,
-                            array_metric_types=array_metric_type,
-                            select_sat_name=select_sat_name,
-                            sat_name=sat_name)
-            timeseries_data.build(all_channel_max=False, # set max or mean  
-                                  all_channel_mean=False,
-                                  by_channel=True) # other False 
-
-            if make_plot:
-                timeseries_data.plot()
-                plt.suptitle(experiment_name)
-                #plt.show()
-                metric_string = array_metric_type.split('%')[1] #this won't always work if you give a specific sensor value 
-                plt.savefig(os.path.join(
-                                'results',
-                                f'gsi{metric_string}{experiment_name}.png'),
-                    dpi=600)
-                plt.close()
-
-            elif make_line_plot:
-                stat_label = 'bias_post_corr_GSIstage_1'
-                #stat_label = 'std_GSIstage_1'
-                sensor_label = 'n15_amsua'
-                y_min = -0.5
-                y_max = 0.6
-                timeseries_data.flatten_by_channel(channel_list)
-                timeseries_data.plot_line_plot_by_channel(stat_label=stat_label, sensor_label=sensor_label, experiment_name=experiment_name, channels_to_plot=channel_list, y_min=y_min, y_max=y_max)
-                metric_string = array_metric_type.split('%')[0] #again not expandable 
-                plt.savefig(os.path.join(
-                                #'results',
-                                f'gsiline{metric_string}{experiment_name}.png'),
-                    dpi=600)
-                plt.close()
-            else:
-                timeseries_data.print_init_time()
+friendly_names_dict={"scout_run_v1":"NOAA Scout Run", "NASA_GEOSIT_GSISTATS":"NASA GEOS-IT", "std_GSIstage_1":"STD", "bias_post_corr_GSIstage_1":"Bias"}
 
 def run_line_plot(make_line_plot=True, select_array_metric_types=True,
         select_sat_name=True, multi_stat=True, per_channel=True,
         experiment_list=[
                          'NASA_GEOSIT_GSISTATS',
                          'scout_run_v1',
-                         #'replay_observer_diagnostic_v1'
                      ],
         array_metrics_list=['amsua_std_%',
                             'amsua_bias_post_corr_GSIstage_%',
-                            #'amsua_nobs_used_%'
                         ],
         sensor_name = 'AMSUA',
         sat_name = 'NOAA 18',
@@ -119,17 +55,43 @@ def run_line_plot(make_line_plot=True, select_array_metric_types=True,
         stop_date = '2024-12-01 00:00:00',
         color_list = [['#E4002B', '#f2901f'], 
                       ['#003087', '#0085CA'],
-                      #['#46990f', '#c1e67c']
                       ],
         stat_pair = ['std_GSIstage_1', 'bias_post_corr_GSIstage_1'],
         y_min = None, 
         y_max = None,
         output_directory="."):
-    """modify the above input variables to configure and generate time series
-    data for various GSI related statistics
-        
-        experiment_list: list of experiments to plot in sequence
-        array_metrics_list: list of metrics to plot in sequence
+    """Make line plots comparing GSI radiance statistics between experiments.
+
+    Edit the default arguments above to configure the figures. For each
+    experiment and metric, the metrics are downloaded from score-db
+    (GSIStatsTimeSeries) and flattened by channel, then plotted by one of four
+    functions, chosen by multi_stat and per_channel:
+
+        multi_stat  per_channel  figure
+        True        True         plot_experiment_comparison_multi_stat_per_channel
+        True        False        plot_experiment_comparison_multi_stat_all_channel
+        False       True         plot_experiment_comparison_per_channel
+        False       False        plot_experiment_comparison
+
+    Parameters:
+        make_line_plot: make figures (False only prints the init time)
+        select_array_metric_types: use array_metrics_list (False selects
+            all metrics matching '%_all_stats_%')
+        select_sat_name: only use data from sat_name
+        multi_stat: plot the two statistics in stat_pair together
+        per_channel: one figure per channel instead of all channels in one
+        experiment_list: experiments to compare, in plotting order
+        array_metrics_list: score-db metric name patterns ('%' is a wildcard)
+        sensor_name: sensor name used in figure titles
+        sat_name: satellite to select (when select_sat_name is True), also
+            used in figure titles
+        channel_list: channels to plot (None plots all channels)
+        start_date, stop_date: time range ('YYYY-MM-DD HH:MM:SS')
+        color_list: colors for each experiment: a [stat 1, stat 2] pair when
+            multi_stat is True, otherwise a single color
+        stat_pair: the two statistics plotted when multi_stat is True
+        y_min, y_max: optional vertical axis limits
+        output_directory: directory where the PNG files are written
     """
     
     style_file = os.path.join(
@@ -146,7 +108,6 @@ def run_line_plot(make_line_plot=True, select_array_metric_types=True,
     if multi_stat:
         experiment_timeseries = dict()
 
-        #for experiment_name in experiment_list:
         for experiment_name in experiment_list:
             experiment_timeseries[experiment_name] = dict()  # Create a dictionary for each experiment
             for array_metric_type in array_metrics_list:
@@ -179,7 +140,7 @@ def run_line_plot(make_line_plot=True, select_array_metric_types=True,
     if make_line_plot:
         if per_channel:
             if multi_stat:
-                #mutli stat, each channel on their own plot
+                #multi stat, each channel on their own plot
                 plot_experiment_comparison_multi_stat_per_channel(experiment_timeseries, experiment_list, output_directory, stat_pair, array_metrics_list, sensor_name, sat_name, color_list, y_min, y_max)
             else:
                 #singular stat, each channel on their own plot
@@ -696,7 +657,6 @@ def plot_experiment_comparison_multi_stat_per_channel(timeseries_dict, experimen
 
 
 def main():
-    #run()
     run_line_plot()
 
 if __name__=='__main__':
