@@ -1,0 +1,40 @@
+# score-plotting production crontab (install with: crontab cron/crontab).
+# Keep this file in git and edit it here, not with `crontab -e`, so changes are
+# reviewed and the installed crontab can be restored. See cron/README.md.
+
+# ---- settings (edit these) --------------------------------------------------
+SHELL=/bin/bash
+# cron mails a job's output (cron/submit.sh is quiet when it submits a job, so
+# only problems are mailed); default: the local user. Empty MAILTO= turns it off.
+# MAILTO=you@noaa.gov
+# score-plotting checkout on the production branch
+SCORE_PLOTTING=/media/darr/src/score-plot
+# micromamba environment used by every job
+SCORE_PLOTTING_ENV=darr_score_sqlalchemy1_dev_env
+SCORE_PLOTTING_PYTHON=/media/darr/opt/micromamba/envs/darr_score_sqlalchemy1_dev_env/bin/python
+# figures go to $SCORE_PLOTTING_RESULTS/figures, logs to $SCORE_PLOTTING_RESULTS/logs
+SCORE_PLOTTING_RESULTS=/media/darr/results
+# extra sbatch options for every job, e.g. --mail-type=FAIL --mail-user=you@noaa.gov
+SCORE_PLOTTING_SBATCH_OPTIONS=
+# days to keep batch job logs ($SCORE_PLOTTING_RESULTS/logs/batch)
+SCORE_PLOTTING_LOG_DAYS=60
+# score-monitoring checkout and obs usage archive (score-monitoring #39)
+SCORE_MONITORING_DIR=/media/darr/src/score-monitoring
+OBS_USAGE_ARCHIVE_DIR=/media/darr/results/obs_usage_archive
+
+# ---- jobs --------------------------------------------------------------------
+# m  h  dom mon dow  command
+# Slurm jobs: cron/submit.sh JOB submits batch_scripts/JOB.sbatch, unless that
+# job is still queued or running
+0  0  *   *   *    $SCORE_PLOTTING/cron/submit.sh plot_gsi_radiance_fit_to_obs_daily_update
+30 5  *   *   *    $SCORE_PLOTTING/cron/submit.sh plot_gdas_ocean_diags_fit_to_obs
+0  9  *   *   *    $SCORE_PLOTTING/cron/submit.sh make_scout_movies
+0  11 *   *   *    $SCORE_PLOTTING/cron/submit.sh plot_gsi_conv_fit_to_obs
+30 22 *   *   *    $SCORE_PLOTTING/cron/submit.sh plot_gsi_radiance_fit_to_obs_serial
+# obs usage dashboard from the records of the score-monitoring workflow
+15 7  *   *   *    $SCORE_PLOTTING/cron/submit.sh plot_obs_usage_dashboard
+
+# Replay file counts and increments: run on this host (they read S3 and
+# score-db only). flock -n skips a run if the previous one is still going.
+5  6  *   *   *    flock -n $SCORE_PLOTTING_RESULTS/logs/.file_counts.lock $SCORE_PLOTTING_PYTHON $SCORE_PLOTTING/src/score_plotting/core_scripts/plot_file_counts.py $SCORE_PLOTTING_RESULTS/figures > $SCORE_PLOTTING_RESULTS/logs/output_count 2>&1
+25 6  *   *   *    flock -n $SCORE_PLOTTING_RESULTS/logs/.increments.lock $SCORE_PLOTTING_PYTHON $SCORE_PLOTTING/src/score_plotting/core_scripts/plot_increments.py $SCORE_PLOTTING_RESULTS/figures > $SCORE_PLOTTING_RESULTS/logs/output_inc 2>&1

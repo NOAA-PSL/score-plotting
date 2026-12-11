@@ -1,0 +1,85 @@
+# Scheduled jobs (cron)
+
+`cron/crontab` is the production schedule. Keep it in git and install it from
+here, so changes are reviewed and the running crontab can always be restored:
+
+```sh
+crontab -l > ~/crontab.backup.$(date +%Y%m%d)   # keep the current one
+crontab cron/crontab                              # install
+crontab -l                                        # check
+```
+
+Restore the previous one with `crontab ~/crontab.backup.YYYYMMDD`.
+
+## Settings
+Edit the settings block at the top of `cron/crontab`:
+
+| Setting | Default | Used for |
+|---|---|---|
+| `SCORE_PLOTTING` | `/media/darr/src/score-plot` | checkout of the `production` branch |
+| `SCORE_PLOTTING_ENV` | `darr_score_sqlalchemy1_dev_env` | micromamba environment of every batch job |
+| `SCORE_PLOTTING_PYTHON` | that environment's python | file count and increment scripts |
+| `SCORE_PLOTTING_RESULTS` | `/media/darr/results` | figures in `figures/`, logs in `logs/` |
+| `SCORE_PLOTTING_SBATCH_OPTIONS` | none | extra sbatch options for every job, e.g. `--mail-type=FAIL --mail-user=you@noaa.gov` |
+| `SCORE_PLOTTING_LOG_DAYS` | 60 | days to keep batch job logs |
+| `SCORE_MONITORING_DIR` | `/media/darr/src/score-monitoring` | obs usage dashboard script |
+| `OBS_USAGE_ARCHIVE_DIR` | `/media/darr/results/obs_usage_archive` | must match the score-monitoring workflow's env file |
+| `MAILTO` | the local user | where cron mails problems |
+
+The batch scripts read the same variables (sbatch passes the environment to
+the job), with the same defaults, so they also run unchanged by hand, and you
+can make test figures elsewhere with, for example,
+`SCORE_PLOTTING_RESULTS=/scratch/$USER sbatch batch_scripts/plot_gdas_ocean_diags_fit_to_obs.sbatch`.
+
+## Jobs
+| Time | Job | Output |
+|---|---|---|
+| 00:00 | `plot_gsi_radiance_fit_to_obs_daily_update` | radiance figures, every stream |
+| 05:30 | `plot_gdas_ocean_diags_fit_to_obs` | SST and sea-ice figures, every stream |
+| 06:05 | `plot_file_counts.py` (on this host) | replay file counts |
+| 06:25 | `plot_increments.py` (on this host) | replay increments |
+| 07:15 | `plot_obs_usage_dashboard` (new) | obs usage dashboards (score-monitoring #39) |
+| 09:00 | `make_scout_movies` | scout map movies |
+| 11:00 | `plot_gsi_conv_fit_to_obs` | conventional-obs figures, every stream |
+| 22:30 | `plot_gsi_radiance_fit_to_obs_serial` | VIIRS and MWS radiance figures |
+
+Slurm jobs are submitted with `cron/submit.sh JOB`, which:
+- skips the submission while the previous run of that job is still queued or
+  running, so slow jobs (e.g. the 24 h radiance jobs) do not pile up;
+- submits from `$SCORE_PLOTTING_RESULTS/logs/batch`, so job logs go there
+  (instead of the home directory) and are deleted after
+  `SCORE_PLOTTING_LOG_DAYS`; `submit.log` there lists every submission;
+- prints nothing when it submits, so cron only mails problems.
+
+The file count and increment scripts run under `flock -n`, so a run is skipped
+if the previous one has not finished.
+
+To add a job, add a batch script and one `cron/submit.sh` line; to add a
+stream or change figure dates, edit `src/score_plotting/plot_config.yaml`
+(no crontab change).
+
+## Obs usage dashboard (score-monitoring #39)
+The score-monitoring scout workflow's `obs_usage` task appends one record per
+cycle to `$OBS_USAGE_ARCHIVE_DIR/<EXPERIMENT_NAME>/`. Every morning,
+`plot_obs_usage_dashboard` draws, for each stream in `plot_config.yaml` with an
+`obs_usage: {experiment: ...}` entry (now `overlap`), the monthly overview and
+one page per month in `figures/obs_usage_dashboard_<stream>/`. It redraws only
+pages whose records changed (`--changed-only`), and skips streams with no
+records yet, so it can be scheduled before the workflow runs. It needs
+`$SCORE_MONITORING_DIR` to be on a branch with #39 (e.g. its production branch
+after #43).
+
+## Movies
+`make_scout_movies` makes `fv3pwv`, `fv3nhsic`, `fv3shsic`, `fv3nhsitk`,
+`fv3shsitk` and `soca_sst` `.mpg` movies from the scout workflow's map frames
+with `score_plotting.core_scripts.scout_movies` (no longer score-monitoring's
+`make_movie.py`). Compared with before:
+- frames are in time order, and a frame recorded by several cylc installs or
+  runs is used once (the newest copy);
+- a movie is replaced only when the new one is made; the previous one is then
+  moved to `movies/`. A failure (no frames, ffmpeg error) leaves the old movie
+  in place and fails the job;
+- frames are linked in a private temporary directory, not copied to a shared
+  `/tmp`, so runs cannot mix frames.
+
+To add a movie, add one `movie NAME 'FRAMES'` line to the batch script.
