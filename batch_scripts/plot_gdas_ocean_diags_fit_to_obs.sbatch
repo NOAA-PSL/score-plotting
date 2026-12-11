@@ -11,17 +11,20 @@
 #SBATCH --mail-user=Chesley.Mccoll@noaa.gov  # Email address for notifications
 
 source $HOME/.bash_profile
-micromamba activate darr_score_sqlalchemy1_dev_env
+micromamba activate "${SCORE_PLOTTING_ENV:-darr_score_sqlalchemy1_dev_env}"
+
+# figures go under $SCORE_PLOTTING_RESULTS/figures (see cron/crontab)
+FIGURES=${SCORE_PLOTTING_RESULTS:-/media/darr/results}/figures
 #which mpirun
 # Run the MPI Python script using mpiexec
-mpiexec python -m score_plotting.core_scripts.plot_soca_diags_fit_to_obs /media/darr/results/figures/gdas_ocean_diags_error_timeseries
+mpiexec python -m score_plotting.core_scripts.plot_soca_diags_fit_to_obs $FIGURES/gdas_ocean_diags_error_timeseries
 
 #temporary copy to deliver SST results to web
-#cp /media/darr/results/figures/gdas_ocean_diags_error_timeseries/gdas_ocean_seaSurfaceTemperature_omb.png /media/darr/results/figures/gdas_ocean_diags_error_timeseries/gdas_ocean_waterTemperature_omb.png
+#cp $FIGURES/gdas_ocean_diags_error_timeseries/gdas_ocean_seaSurfaceTemperature_omb.png $FIGURES/gdas_ocean_diags_error_timeseries/gdas_ocean_waterTemperature_omb.png
 
 # streams and their dates are set in src/score_plotting/plot_config.yaml
 STREAMS=$(python -m score_plotting.core_scripts.plot_stream list)
 
 for stream in $STREAMS; do
-    mpiexec python -m score_plotting.core_scripts.plot_stream soca $stream /media/darr/results/figures/gdas_ocean_diags_error_timeseries_$stream
+    mpiexec python -m score_plotting.core_scripts.plot_stream soca $stream $FIGURES/gdas_ocean_diags_error_timeseries_$stream
 done

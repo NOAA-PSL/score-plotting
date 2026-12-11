@@ -11,13 +11,16 @@
 #SBATCH --mail-user=Adam.Schneider@noaa.gov  # Email address for notifications
 
 source $HOME/.bash_profile
-micromamba activate darr_score_sqlalchemy1_dev_env
+micromamba activate "${SCORE_PLOTTING_ENV:-darr_score_sqlalchemy1_dev_env}"
+
+# figures go under $SCORE_PLOTTING_RESULTS/figures (see cron/crontab)
+FIGURES=${SCORE_PLOTTING_RESULTS:-/media/darr/results}/figures
 #which mpirun
 # Run the MPI Python script using mpiexec
 # streams and their dates are set in src/score_plotting/plot_config.yaml
 STREAMS=$(python -m score_plotting.core_scripts.plot_stream list)
 
 for stream in $STREAMS; do
-    mpiexec python -m score_plotting.core_scripts.plot_stream radiance_daily $stream /media/darr/results/figures/brightness_temperature_error_timeseries_weakly_coupled_scout_$stream
-    mpiexec python -m score_plotting.core_scripts.plot_stream radiance_daily $stream --gsi_stage 2 /media/darr/results/figures/brightness_temperature_error_timeseries_weakly_coupled_scout_$stream
+    mpiexec python -m score_plotting.core_scripts.plot_stream radiance_daily $stream $FIGURES/brightness_temperature_error_timeseries_weakly_coupled_scout_$stream
+    mpiexec python -m score_plotting.core_scripts.plot_stream radiance_daily $stream --gsi_stage 2 $FIGURES/brightness_temperature_error_timeseries_weakly_coupled_scout_$stream
 done

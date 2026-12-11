@@ -12,7 +12,10 @@
 #SBATCH --mail-user=Adam.Schneider@noaa.gov  # Email address for notifications
 
 source $HOME/.bash_profile
-micromamba activate darr_score_sqlalchemy1_dev_env
+micromamba activate "${SCORE_PLOTTING_ENV:-darr_score_sqlalchemy1_dev_env}"
+
+# figures go under $SCORE_PLOTTING_RESULTS/figures (see cron/crontab)
+FIGURES=${SCORE_PLOTTING_RESULTS:-/media/darr/results}/figures
 #which mpirun
 # Run the MPI Python script using mpiexec
 
@@ -23,15 +26,15 @@ STREAMS=$(python -m score_plotting.core_scripts.plot_stream list)
 
 for stream in $STREAMS; do
     for sensor in viirs-m mws; do
-        mpiexec python -m score_plotting.core_scripts.plot_stream radiance $stream --sensor $sensor /media/darr/results/figures/brightness_temperature_error_timeseries_weakly_coupled_scout_$stream
-        mpiexec python -m score_plotting.core_scripts.plot_stream radiance $stream --gsi_stage 2 --sensor $sensor /media/darr/results/figures/brightness_temperature_error_timeseries_weakly_coupled_scout_$stream
+        mpiexec python -m score_plotting.core_scripts.plot_stream radiance $stream --sensor $sensor $FIGURES/brightness_temperature_error_timeseries_weakly_coupled_scout_$stream
+        mpiexec python -m score_plotting.core_scripts.plot_stream radiance $stream --gsi_stage 2 --sensor $sensor $FIGURES/brightness_temperature_error_timeseries_weakly_coupled_scout_$stream
     done
 done
 
-#mpiexec python -m score_plotting.core_scripts.plot_gsi_radiance_fit_to_obs --sensor abi /media/darr/results/figures/brightness_temperature_error_timeseries
-#mpiexec python -m score_plotting.core_scripts.plot_gsi_radiance_fit_to_obs --sensor ahi /media/darr/results/figures/brightness_temperature_error_timeseries
-#mpiexec python -m score_plotting.core_scripts.plot_gsi_radiance_fit_to_obs --sensor seviri /media/darr/results/figures/brightness_temperature_error_timeseries
-#mpiexec python -m score_plotting.core_scripts.plot_gsi_radiance_fit_to_obs --sensor imgr /media/darr/results/figures/brightness_temperature_error_timeseries
-#mpiexec python -m score_plotting.core_scripts.plot_gsi_radiance_fit_to_obs --sensor cris /media/darr/results/figures/brightness_temperature_error_timeseries
-#mpiexec python -m score_plotting.core_scripts.plot_gsi_radiance_fit_to_obs --sensor cris-fsr /media/darr/results/figures/brightness_temperature_error_timeseries
-#mpiexec python -m score_plotting.core_scripts.plot_gsi_radiance_fit_to_obs --sensor iasi /media/darr/results/figures/brightness_temperature_error_timeseries
+#mpiexec python -m score_plotting.core_scripts.plot_gsi_radiance_fit_to_obs --sensor abi $FIGURES/brightness_temperature_error_timeseries
+#mpiexec python -m score_plotting.core_scripts.plot_gsi_radiance_fit_to_obs --sensor ahi $FIGURES/brightness_temperature_error_timeseries
+#mpiexec python -m score_plotting.core_scripts.plot_gsi_radiance_fit_to_obs --sensor seviri $FIGURES/brightness_temperature_error_timeseries
+#mpiexec python -m score_plotting.core_scripts.plot_gsi_radiance_fit_to_obs --sensor imgr $FIGURES/brightness_temperature_error_timeseries
+#mpiexec python -m score_plotting.core_scripts.plot_gsi_radiance_fit_to_obs --sensor cris $FIGURES/brightness_temperature_error_timeseries
+#mpiexec python -m score_plotting.core_scripts.plot_gsi_radiance_fit_to_obs --sensor cris-fsr $FIGURES/brightness_temperature_error_timeseries
+#mpiexec python -m score_plotting.core_scripts.plot_gsi_radiance_fit_to_obs --sensor iasi $FIGURES/brightness_temperature_error_timeseries
