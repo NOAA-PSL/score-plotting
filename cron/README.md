@@ -77,16 +77,20 @@ can make test figures elsewhere with, for example,
 `SCORE_PLOTTING_RESULTS=/scratch/$USER sbatch batch_scripts/plot_gdas_ocean_diags_fit_to_obs.sbatch`.
 
 ## Jobs
-| Time | Job | Output |
-|---|---|---|
-| 00:00 | `plot_gsi_radiance_fit_to_obs_daily_update` | radiance figures, every stream |
-| 05:30 | `plot_gdas_ocean_diags_fit_to_obs` | SST and sea-ice figures, every stream |
-| 06:05 | `plot_replay_file_counts` | replay file counts (log: `logs/output_count`) |
-| 06:25 | `plot_replay_increments` | replay increments (log: `logs/output_inc`) |
-| 07:15 | `plot_obs_usage_dashboard` (new) | obs usage dashboards (score-monitoring #39) |
-| 09:00 | `make_scout_movies` | scout map movies |
-| 11:00 | `plot_gsi_conv_fit_to_obs` | conventional-obs figures, every stream |
-| 22:30 | `plot_gsi_radiance_fit_to_obs_serial` | VIIRS and MWS radiance figures |
+cron uses the cluster's time zone, UTC (check with `date`). Mountain Time is
+UTC-7 (MST) in winter and UTC-6 (MDT) in summer, so the jobs start an hour
+later in Mountain Time from March to November.
+
+| Time (UTC) | Time (MST) | Job | Output |
+|---|---|---|---|
+| 00:00 | 17:00 (day before) | `plot_gsi_radiance_fit_to_obs_daily_update` | radiance figures, every stream |
+| 05:30 | 22:30 (day before) | `plot_gdas_ocean_diags_fit_to_obs` | SST and sea-ice figures, every stream |
+| 06:05 | 23:05 (day before) | `plot_replay_file_counts` | replay file counts (log: `logs/output_count`) |
+| 06:25 | 23:25 (day before) | `plot_replay_increments` | replay increments (log: `logs/output_inc`) |
+| 07:15 | 00:15 | `plot_obs_usage_dashboard` (new) | obs usage dashboards (score-monitoring #39) |
+| 09:00 | 02:00 | `make_scout_movies` | scout map movies |
+| 11:00 | 04:00 | `plot_gsi_conv_fit_to_obs` | conventional-obs figures, every stream |
+| 22:30 | 15:30 | `plot_gsi_radiance_fit_to_obs_serial` | VIIRS and MWS radiance figures |
 
 Slurm jobs are submitted with `cron/submit.sh JOB`, which:
 - skips the submission while the previous run of that job is still queued or

@@ -26,7 +26,7 @@ OBS_USAGE_ARCHIVE_DIR=/media/darr/results/obs_usage_archive
 SCOUT_WORK=/media/f_input_reanal_prod_data/cylc-run/score-monitoring/cylc_scout_v2/scout_*_install*/run*/work/*
 
 # ---- jobs --------------------------------------------------------------------
-# m  h  dom mon dow  command
+# m  h  dom mon dow  command   (times are UTC, the cluster time zone; MST = UTC-7)
 # Slurm jobs: cron/submit.sh JOB submits batch_scripts/JOB.sbatch, unless that
 # job is still queued or running
 0  0  *   *   *    $SCORE_PLOTTING/cron/submit.sh plot_gsi_radiance_fit_to_obs_daily_update
