@@ -75,6 +75,9 @@ Please reference the score-db repository [documentation](https://github.com/NOAA
 for more information about how to use the APIs.
 
 # Production figures: experiments, streams, and dates
+The schedule that runs them (crontab, batch job submission, movies and the obs
+usage dashboard) is described in [`cron/README.md`](cron/README.md).
+
 Experiments and stream date ranges for the production figures (`batch_scripts/*.sbatch`)
 are set in one file: [`src/score_plotting/plot_config.yaml`](src/score_plotting/plot_config.yaml).
 No Python changes are needed for the common edits below. If score-plotting is not
