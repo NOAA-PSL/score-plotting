@@ -1,0 +1,134 @@
+# Scheduled jobs (cron)
+
+`cron/crontab` is the schedule. Keep it in git and install it with
+`cron/install.sh`, which adds it to your crontab as a named block
+(`# BEGIN score-plotting NAME` ... `# END score-plotting NAME`) and leaves every
+other line alone. Each checkout (e.g. production and a beta test) can have its
+own block; the jobs in a block run that checkout's code.
+
+```sh
+cron/install.sh -n                       # dry run: show the changes
+cron/install.sh                          # install (block name: the checkout's directory name)
+cron/install.sh --set MAILTO=you@noaa.gov --set SCORE_PLOTTING_LOG_DAYS=30
+cron/install.sh --remove                 # remove this checkout's block
+crontab -l                               # check
+```
+
+The previous crontab is saved to `~/.local/state/score-plotting/` first;
+restore it with `crontab FILE`. Re-run `cron/install.sh` after pulling changes
+to `cron/crontab`, repeating any `--set` options.
+
+## Beta test run (side by side with production)
+For a second checkout, e.g. `/media/darr/src/score-plot-beta` on a release
+candidate branch, with score-monitoring cloned to
+`/media/darr/src/score-monitor-beta`:
+
+```sh
+cd /media/darr/src/score-plot-beta
+cron/install.sh -n --set SCORE_MONITORING_DIR=/media/darr/src/score-monitor-beta   # check
+cron/install.sh    --set SCORE_MONITORING_DIR=/media/darr/src/score-monitor-beta
+```
+
+* Jobs installed with `cron/install.sh` run their own checkout's code:
+  `cron/submit.sh` passes the checkout to the job, and the batch scripts put its
+  `src/` first on `PYTHONPATH`. This holds whichever checkout is installed in
+  the micromamba environment.
+* If the beta checkout is installed into the shared environment
+  (`pip install -e .`), it replaces production's installed copy for everything
+  that does not go through `cron/install.sh`: manual runs, and hand-written
+  crontab lines such as the old `sbatch .../score-plot/batch_scripts/...` and
+  `python .../plot_file_counts.py` lines, which would then run the beta code.
+  Install production's crontab with `cron/install.sh` too (from
+  `/media/darr/src/score-plot`, once it has `cron/`), or reinstall the
+  production checkout into the environment after the test.
+* score-monitoring is not installed: the dashboard job runs
+  `$SCORE_MONITORING_DIR/scripts/obs_usage_dashboard.py` from the clone with the
+  environment's python (it only needs matplotlib and numpy).
+* With the default `SCORE_PLOTTING_RESULTS`, beta writes the same figures as
+  production. A job is skipped while a job of the same name (from either
+  checkout) is queued or running, so the two never write at the same time, but
+  whichever runs last wins. To avoid running every job twice, take the old
+  production lines out of the crontab during the test: `install.sh` warns about
+  jobs that are also scheduled outside its block. Afterwards, restore the
+  backup or remove the beta block (`cron/install.sh --remove`).
+* To keep beta output apart instead, add
+  `--set SCORE_PLOTTING_RESULTS=/media/darr/results_beta`.
+* If the beta score-monitoring workflow is installed under another cylc name,
+  point the movies at its frames with `--set SCOUT_WORK=...`.
+
+## Settings
+Settings are at the top of `cron/crontab`; change them with `cron/install.sh --set VAR=VALUE`:
+
+| Setting | Default | Used for |
+|---|---|---|
+| `SCORE_PLOTTING` | set by `install.sh` | this checkout; its code runs the jobs |
+| `SCORE_PLOTTING_ENV` | `darr_score_sqlalchemy1_dev_env` | micromamba environment of every batch job |
+| `SCORE_PLOTTING_RESULTS` | `/media/darr/results` | figures in `figures/`, logs in `logs/` |
+| `SCORE_PLOTTING_SBATCH_OPTIONS` | none | extra sbatch options for every job, e.g. `--mail-type=FAIL --mail-user=you@noaa.gov` |
+| `SCORE_PLOTTING_LOG_DAYS` | 60 | days to keep batch job logs |
+| `SCORE_MONITORING_DIR` | `/media/darr/src/score-monitoring` | obs usage dashboard script |
+| `OBS_USAGE_ARCHIVE_DIR` | `/media/darr/results/obs_usage_archive` | must match the score-monitoring workflow's env file |
+| `SCOUT_WORK` | production scout workflow's `work/*` | map frames for the movies |
+| `MAILTO` | the local user | where cron mails problems |
+
+The batch scripts read the same variables (sbatch passes the environment to
+the job), with the same defaults, so they also run unchanged by hand, and you
+can make test figures elsewhere with, for example,
+`SCORE_PLOTTING_RESULTS=/scratch/$USER sbatch batch_scripts/plot_gdas_ocean_diags_fit_to_obs.sbatch`.
+
+## Jobs
+cron uses the cluster's time zone, UTC (check with `date`). Mountain Time is
+UTC-7 (MST) in winter and UTC-6 (MDT) in summer, so the jobs start an hour
+later in Mountain Time from March to November.
+
+| Time (UTC) | Time (MST) | Job | Output |
+|---|---|---|---|
+| 00:00 | 17:00 (day before) | `plot_gsi_radiance_fit_to_obs_daily_update` | radiance figures, every stream |
+| 05:30 | 22:30 (day before) | `plot_gdas_ocean_diags_fit_to_obs` | SST and sea-ice figures, every stream |
+| 06:05 | 23:05 (day before) | `plot_replay_file_counts` | replay file counts (log: `logs/output_count`) |
+| 06:25 | 23:25 (day before) | `plot_replay_increments` | replay increments (log: `logs/output_inc`) |
+| 07:15 | 00:15 | `plot_obs_usage_dashboard` (new) | obs usage dashboards (score-monitoring #39) |
+| 09:00 | 02:00 | `make_scout_movies` | scout map movies |
+| 11:00 | 04:00 | `plot_gsi_conv_fit_to_obs` | conventional-obs figures, every stream |
+| 22:30 | 15:30 | `plot_gsi_radiance_fit_to_obs_serial` | VIIRS and MWS radiance figures |
+
+Slurm jobs are submitted with `cron/submit.sh JOB`, which:
+- skips the submission while the previous run of that job is still queued or
+  running, so slow jobs (e.g. the 24 h radiance jobs) do not pile up;
+- submits from `$SCORE_PLOTTING_RESULTS/logs/batch`, so job logs go there
+  (instead of the home directory) and are deleted after
+  `SCORE_PLOTTING_LOG_DAYS`; `submit.log` there lists every submission;
+- prints nothing when it submits, so cron only mails problems.
+
+Every job, including replay file counts and increments (which used to run on
+the login node), runs on a compute node through Slurm.
+
+To add a job, add a batch script and one `cron/submit.sh` line; to add a
+stream or change figure dates, edit `src/score_plotting/plot_config.yaml`
+(no crontab change).
+
+## Obs usage dashboard (score-monitoring #39)
+The score-monitoring scout workflow's `obs_usage` task appends one record per
+cycle to `$OBS_USAGE_ARCHIVE_DIR/<EXPERIMENT_NAME>/`. Every morning,
+`plot_obs_usage_dashboard` draws, for each stream in `plot_config.yaml` with an
+`obs_usage: {experiment: ...}` entry (now `overlap`), the monthly overview and
+one page per month in `figures/obs_usage_dashboard_<stream>/`. It redraws only
+pages whose records changed (`--changed-only`), and skips streams with no
+records yet, so it can be scheduled before the workflow runs. It needs
+`$SCORE_MONITORING_DIR` to be on a branch with #39 (e.g. its production branch
+after #43).
+
+## Movies
+`make_scout_movies` makes `fv3pwv`, `fv3nhsic`, `fv3shsic`, `fv3nhsitk`,
+`fv3shsitk` and `soca_sst` `.mpg` movies from the scout workflow's map frames
+with `score_plotting.core_scripts.scout_movies` (no longer score-monitoring's
+`make_movie.py`). Compared with before:
+- frames are in time order, and a frame recorded by several cylc installs or
+  runs is used once (the newest copy);
+- a movie is replaced only when the new one is made; the previous one is then
+  moved to `movies/`. A failure (no frames, ffmpeg error) leaves the old movie
+  in place and fails the job;
+- frames are linked in a private temporary directory, not copied to a shared
+  `/tmp`, so runs cannot mix frames.
+
+To add a movie, add one `movie NAME 'FRAMES'` line to the batch script.

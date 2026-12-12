@@ -1,0 +1,72 @@
+# Shared plotting configuration for the production figure pipeline.
+#
+# Edit this file (no Python changes needed) to:
+#   * add an experiment to the conv, radiance, and SOCA (ocean) figures
+#   * add a stream, or change a stream's figure start/stop dates
+#
+# To use a copy of this file elsewhere, set SCORE_PLOTTING_CONFIG=/path/to/file.yaml
+# (useful if the package is not installed in editable mode).
+
+# ---------------------------------------------------------------------------
+# experiments: appended to each figure's experiment list, in this order.
+#   key    = experiment name as stored in score-db
+#   label  = friendly name shown on figures (required)
+#   color  = line color (required); pick one not already in use
+#   optional: color2, marker, ls, lw, ls2, zorder  (matplotlib style keys)
+#   optional: figures: [conv, radiance, soca]  (default: all three)
+# ---------------------------------------------------------------------------
+experiments:
+  3dvar_coupledreanl_scoutrun_v2_overlap:
+    label: scout-2-overlap
+    color: '#7b3294'
+
+# ---------------------------------------------------------------------------
+# streams: name -> figure time window, run in this order by the sbatch scripts.
+#   start/stop: 'YYYY-MM-DD' (or 'YYYY-MM-DD HH:MM:SS').
+#     Date-only values default to 00:00:00 for GSI (conv/radiance) figures and
+#     12:00:00 for SOCA figures (the first DA cycle of the SOCA time grid).
+#   soca: {start, stop}  optional override for the SOCA (ocean) figures only
+#   conv_pressure_bin_experiments: optional pair for the conv pressure-level
+#     figures (they compare exactly two experiments; default scout-2 vs CFSR)
+#   obs_usage: {experiment, start, stop}  optional: draw the observation usage
+#     dashboard of this experiment (EXPERIMENT_NAME of the score-monitoring
+#     workflow that records it) for the stream's months; start and stop
+#     optionally override the stream's dates
+# Figures are written to <output_dir>_<stream>.
+# ---------------------------------------------------------------------------
+streams:
+  '2023':
+    start: '2022-10-01'
+    stop: '2025-10-01'
+    soca: {stop: '2026-10-01'}
+  '2018':
+    start: '2017-10-01'
+    stop: '2022-10-01'
+  '2013':
+    start: '2012-10-01'
+    stop: '2017-10-01'
+  '2008':
+    start: '2007-10-01'
+    stop: '2009-10-01'
+    soca: {stop: '2012-10-01'}
+  '2003':
+    start: '2002-10-01'
+    stop: '2005-10-01'
+    soca: {stop: '2007-10-01'}
+  '1997':
+    start: '1996-10-01'
+    stop: '2002-10-01'
+  '1993':
+    start: '1992-10-01'
+    stop: '1996-10-01'
+  '1988':
+    start: '1987-10-01'
+    stop: '1992-10-01'
+  overlap:
+    start: '1996-12-01'
+    stop: '1997-06-01'
+    conv_pressure_bin_experiments:
+      - 3dvar_coupledreanl_scoutrun_v2_overlap
+      - 3dvar_coupledreanl_scoutrun_v2
+    obs_usage:
+      experiment: 3dvar_coupledreanl_scoutrun_v2_overlap

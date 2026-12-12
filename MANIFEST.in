@@ -1,0 +1,2 @@
+include src/score_plotting/style_lib/*.mplstyle
+include src/score_plotting/plot_config.yaml
