@@ -27,7 +27,6 @@ HOURS_PER_DAY = 24. # hours
 ROW_HEIGHT = 2.0  # in: one row of panels and its three-line titles
 TITLE_HEIGHT = 0.5  # in: the figure title
 LABEL_WIDTH = 0.6  # in: tick labels and label left of each panel
-MONITORED_LINEWIDTH = 0.5  # pt: running means while the channel is not assimilated
 # Radiance makes thousands of figures a day: PNG only unless $SCORE_FIGURE_FORMATS says
 # otherwise (a PDF would add about 2 MB and 5 s per figure)
 FIGURE_FORMATS = 'png'
@@ -36,9 +35,6 @@ def config():
     """Add experiment name entries to experiment_list and
     experiment_plot_dict. The order of experiment_list is used
     to determine the order of plotting.
-
-    Every experiment gets its color, dash pattern and line width from
-    plot_config.LINE_STYLE_ORDER (plot_config.add_experiments).
     """
     args = parse_arguments()
     config_dict = {
@@ -56,19 +52,63 @@ def config():
                             '3dvar_coupledreanl_scoutrun_sfsv3',
                          ],
         
-        # line colors, dash patterns and widths: plot_config.LINE_STYLE_ORDER
         'experiment_plot_dict': {
-            'cfsr': {},
-            'NASA_GEOSIT_GSISTATS': {},
-            'GDAS': {},
-            'replay_observer_diagnostic_v1.1': {},
-            'scout_run_v1': {},
-            'replay_observer_diagnostic_overlap': {},
-            '3dvar_coupledreanl_scoutrun_v1_test1': {},
-            '3dvar_coupledreanl_scoutrun_v2': {},
-            '3dvar_coupledreanl_scoutrun_v2_osst': {},
-            '3dvar_coupledreanl_scoutrun_test3restart_v22': {},
-            '3dvar_coupledreanl_scoutrun_sfsv3': {},
+            'cfsr' :
+               {'color' : '#003087',
+                'ls': '-',
+                'lw': 1.
+            },
+            
+            'NASA_GEOSIT_GSISTATS' :
+                {'color' : '#FC3D21',
+                 'ls': '-',
+                 'lw': 1.
+            },
+            'GDAS' : {
+                'color' : '#003087',
+                'ls': '-',
+                'lw': 1.
+            },
+            'replay_observer_diagnostic_v1.1' : {
+                'color' : '#0085CA', #'#0A3758',
+                'ls': '-',
+                'lw': 0.5
+            },
+            'scout_run_v1' : {
+                'color' : '#000000',
+                'ls': '-',
+                'lw': 0.5
+            },
+            'replay_observer_diagnostic_overlap' : {
+                'color' : '#0085CA',
+                'ls': '-',
+                'lw': 0.5
+            },
+            '3dvar_coupledreanl_scoutrun_v1_test1' : {
+                'color' : '#9b8d62',
+                'ls': '-',
+                'lw': 0.5
+            },
+            '3dvar_coupledreanl_scoutrun_v2' : {
+                'color' : '#9b8d62',
+                'ls': '-',
+                'lw': 0.5
+            },
+            '3dvar_coupledreanl_scoutrun_v2_osst' : {
+                'color' : '#565A5C',
+                'ls': '-',
+                'lw': 0.5
+            },
+            '3dvar_coupledreanl_scoutrun_test3restart_v22' : {
+                'color' : '#565A5C',
+                'ls': '-',
+                'lw': 0.5
+            },
+            '3dvar_coupledreanl_scoutrun_sfsv3' : {
+                'color' : '#565A5C',
+                'ls': '-',
+                'lw': 0.5
+            },
         },
         'sensor_list': get_instrument_channels().keys(),
         'start_date': '2022-10-01 00:00:00',
@@ -209,17 +249,17 @@ class GSIRadianceFit2ObsFig(object):
     def config_figure_params(self, days_to_smooth=1.):
         """Apply the figure style and set the colors, the smoothing window and the time grid.
 
-        Applies figure_style.use_style (with the dark theme if self.dark_theme), gives every
-        experiment its line style for that theme (plot_config.add_line_styles) and sets
-        default_plot_color (zero lines) and fill_color. window_size is days_to_smooth days,
+        Applies figure_style.use_style (with the dark theme if self.dark_theme), replaces the
+        experiment colors that are too dark for the dark theme
+        (plot_config.use_dark_theme_colors) and sets default_plot_color (zero lines) and fill_color. window_size is days_to_smooth days,
         min_periods is the rounded number of DA cycles in that window, and time_domain is a
         NaN series every self.da_cycle hours from config_dict['start_date'] to
         config_dict['stop_date']. self.dark_theme and self.da_cycle must already be set
         (build_timeseries() sets them).
         """
         figure_style.use_style(dark=self.dark_theme)
-        plot_config.add_line_styles(self.config_dict, dark=self.dark_theme)
         if self.dark_theme:
+            plot_config.use_dark_theme_colors(self.config_dict)
             self.default_plot_color = figure_style.TEXT
             self.fill_color = figure_style.LAND
         else:
@@ -306,8 +346,9 @@ class GSIRadianceFit2ObsFig(object):
         Each figure has one row per satellite and three columns: the mean and RMS
         differences (O-B, or O-A for gsi_it >= 2) and the number of observations used
         (positive) and tossed (negative) of every experiment, with centered running means
-        (window_size, min_periods) over the values of each cycle. Running means are drawn
-        MONITORED_LINEWIDTH wide where the channel's use flag is below 1 (not assimilated).
+        (window_size, min_periods) over the values of each cycle. Running means are solid
+        and 4 times the experiment's 'lw' wide where the channel is assimilated, and dotted
+        and 'lw' wide where its use flag is below 1 (monitored, not assimilated).
 
         Figures are drawn at the AMS full-page width (figure_style), ROW_HEIGHT inches per
         row, with panel labels. They are shown if interactive is True; otherwise
@@ -369,8 +410,8 @@ class GSIRadianceFit2ObsFig(object):
                     axes[row, 0].set_ylabel(f'Mean {difference_str} (°C)')
                     axes[row, 1].set_ylabel(f'RMS {difference_str} (°C)')
                     axes[row, 2].set_ylabel('Obs used (+), tossed (−)')
-                    axes[row, 0].axhline(color=self.default_plot_color, lw=0.5)
-                    axes[row, 2].axhline(color=self.default_plot_color, lw=0.5)
+                    axes[row, 0].axhline(color=self.default_plot_color, lw=0.75)
+                    axes[row, 2].axhline(color=self.default_plot_color, lw=0.75)
 
 
                     # Set ticks on both left and right vertical axes
@@ -483,9 +524,9 @@ class GSIRadianceFit2ObsFig(object):
                                         color=self.config_dict['experiment_plot_dict']
                                             [experiment]['color'],
                                         alpha=alpha_foreground,
-                                        lw=MONITORED_LINEWIDTH,
-                                        ls=self.config_dict['experiment_plot_dict']
-                                            [experiment]['ls'],
+                                        lw=self.config_dict['experiment_plot_dict']
+                                            [experiment]['lw'],
+                                        ls=':',
                                        zorder=3, #label=self.friendly_names_dict[experiment]
                                     )
                                     
@@ -498,7 +539,7 @@ class GSIRadianceFit2ObsFig(object):
                                         color=self.config_dict['experiment_plot_dict']
                                             [experiment]['color'],
                                         alpha=1.0,
-                                        lw=self.config_dict['experiment_plot_dict']
+                                        lw=4.*self.config_dict['experiment_plot_dict']
                                             [experiment]['lw'],
                                         ls=self.config_dict['experiment_plot_dict']
                                             [experiment]['ls'],
@@ -565,7 +606,7 @@ class GSIRadianceFit2ObsFig(object):
                                         color=self.config_dict['experiment_plot_dict']
                                             [experiment]['color'],
                                         alpha=alpha_background,
-                                        lw=figure_style.MIN_LINEWIDTH,
+                                        lw=0.5,
                                         ls='-',
                                         zorder=2
                                     )
@@ -579,9 +620,9 @@ class GSIRadianceFit2ObsFig(object):
                                         color=self.config_dict['experiment_plot_dict']
                                             [experiment]['color'],
                                         alpha=alpha_foreground,
-                                        lw=MONITORED_LINEWIDTH,
-                                        ls=self.config_dict['experiment_plot_dict']
-                                            [experiment]['ls'],
+                                        lw=self.config_dict['experiment_plot_dict']
+                                            [experiment]['lw'],
+                                        ls=':',
                                         zorder=3
                                     )
                                     
@@ -594,7 +635,7 @@ class GSIRadianceFit2ObsFig(object):
                                         color=self.config_dict['experiment_plot_dict']
                                             [experiment]['color'],
                                         alpha=1.0,
-                                        lw=self.config_dict['experiment_plot_dict']
+                                        lw=4.*self.config_dict['experiment_plot_dict']
                                             [experiment]['lw'],
                                         ls=self.config_dict['experiment_plot_dict']
                                             [experiment]['ls'],
@@ -647,7 +688,7 @@ class GSIRadianceFit2ObsFig(object):
                                         color=self.config_dict['experiment_plot_dict']
                                             [experiment]['color'],
                                         alpha=alpha_background,
-                                        lw=figure_style.MIN_LINEWIDTH,
+                                        lw=0.5,
                                         ls='-',
                                         zorder=2
                                     )
@@ -661,9 +702,9 @@ class GSIRadianceFit2ObsFig(object):
                                         color=self.config_dict['experiment_plot_dict']
                                             [experiment]['color'],
                                         alpha=alpha_foreground,
-                                        lw=MONITORED_LINEWIDTH,
-                                        ls=self.config_dict['experiment_plot_dict']
-                                            [experiment]['ls'],
+                                        lw=self.config_dict['experiment_plot_dict']
+                                            [experiment]['lw'],
+                                        ls=':',
                                         zorder=3
                                     )
                                     
@@ -676,7 +717,7 @@ class GSIRadianceFit2ObsFig(object):
                                         color=self.config_dict['experiment_plot_dict']
                                             [experiment]['color'],
                                         alpha=1.0,
-                                        lw=self.config_dict['experiment_plot_dict']
+                                        lw=4.*self.config_dict['experiment_plot_dict']
                                             [experiment]['lw'],
                                         ls=self.config_dict['experiment_plot_dict']
                                             [experiment]['ls'],
@@ -728,7 +769,7 @@ class GSIRadianceFit2ObsFig(object):
                                         color=self.config_dict['experiment_plot_dict']
                                             [experiment]['color'],
                                         alpha=alpha_background,
-                                        lw=figure_style.MIN_LINEWIDTH,
+                                        lw=0.5,
                                         ls='-',
                                         zorder=2
                                     )
@@ -742,9 +783,9 @@ class GSIRadianceFit2ObsFig(object):
                                         color=self.config_dict['experiment_plot_dict']
                                             [experiment]['color'],
                                         alpha=alpha_foreground,
-                                        lw=MONITORED_LINEWIDTH,
-                                        ls=self.config_dict['experiment_plot_dict']
-                                            [experiment]['ls'],
+                                        lw=self.config_dict['experiment_plot_dict']
+                                            [experiment]['lw'],
+                                        ls=':',
                                         zorder=3
                                         #label=f"{self.friendly_names_dict[experiment]}"
                                     )
@@ -758,7 +799,7 @@ class GSIRadianceFit2ObsFig(object):
                                         color=self.config_dict['experiment_plot_dict']
                                             [experiment]['color'],
                                         alpha=1.0,
-                                        lw=self.config_dict['experiment_plot_dict']
+                                        lw=4.*self.config_dict['experiment_plot_dict']
                                             [experiment]['lw'],
                                         ls=self.config_dict['experiment_plot_dict']
                                             [experiment]['ls'],
@@ -831,9 +872,9 @@ class GSIRadianceFit2ObsFig(object):
                      f"±{scaler / 6:g} and 0 to {scaler:g} times the largest observation error "
                      "standard deviation of the figure (at least 0.5 °C)."),
             statistics=(f"{figure_style.running_mean_text(self.days_to_smooth, self.da_cycle, self.min_periods)} "
-                        f"Running means are {MONITORED_LINEWIDTH:g} pt instead of "
-                        f"{figure_style.LINE_WIDTH:g} pt wide where the channel's use flag is "
-                        "below 1 (monitored, not assimilated). No significance tests."),
+                        "Running means are thick and solid where the channel is assimilated, and thin and "
+                        "dotted where its use flag is below 1 (monitored, not assimilated). Faint "
+                        "thin lines are the values of each cycle. No significance tests."),
             data=(f"Experiments: {names}. Metrics from score-db"
                   f"{f', downloaded {downloaded}' if downloaded else ''}."))
 

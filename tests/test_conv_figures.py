@@ -156,7 +156,10 @@ def test_line_figure_keeps_the_experiment_line_styles_at_full_width(db, figures,
              for line in fig.axes[0].get_lines() if line.get_alpha() is not None}
     expected = set()
     for expt, label in ((SCOUT, 'scout-2'), (CFSR, 'CFSR')):
-        color = mcolors.to_hex(styles[expt]['color'])
+        color = styles[expt]['color']
+        if theme == 'dark':
+            color = conv.plot_config.DARK_THEME_COLORS.get(color.upper(), color)
+        color = mcolors.to_hex(color)
         expected |= {(label, 4 * styles[expt]['lw'], styles[expt]['ls'], color, 1.0),
                      ('cycle', 0.5, '-', color, 0.1)}
     assert lines == expected

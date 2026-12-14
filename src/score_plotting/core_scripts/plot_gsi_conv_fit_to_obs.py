@@ -80,8 +80,8 @@ def config():
         
         'experiment_plot_dict': {
                         'NASA_GEOSIT_GSISTATS' :
-                {'color' : '#691917',
-                 'color2': '#691917',
+                {'color' : '#FC3D21',
+                 'color2': '#FC3D21',
                  'marker': 'x',
                  'ls': '-',
                  'ls2': ':',
@@ -89,8 +89,8 @@ def config():
                  'zorder':1
             },
             'cfsr' :
-               {'color' : '#2160ae',
-                'color2': '#2160ae',
+               {'color' : '#003087',
+                'color2': '#003087',
                 'marker': 'x',
                 'ls': '-',
                 'ls2': ':',
@@ -99,13 +99,13 @@ def config():
             },
             
             'GDAS' : {
-                'color' : '#2160ae',
+                'color' : '#003087',
                 'ls': '-',
                 'lw': 1.0
             },
             'replay_observer_diagnostic_v1.1' : {
-                'color' : '#29cfed',
-                'color2': '#29cfed',
+                'color' : '#0085CA',
+                'color2': '#0085CA',
                 'marker': '+',
                 'ls': '-',
                 'lw': 0.5,
@@ -118,7 +118,7 @@ def config():
                 'lw': 0.5
             },
             'replay_observer_diagnostic_overlap' : {
-                'color' : '#29cfed',
+                'color' : '#0085CA',
                 'ls': '-',
                 'lw': 0.5
             },
@@ -137,8 +137,8 @@ def config():
                 'zorder':2
             },
             '3dvar_coupledreanl_scoutrun_v2_osst' : {
-                'color' : 'orange',
-                'color2': '#9b8d62',
+                'color' : '#565A5C',
+                'color2': '#565A5C',
                 'marker': '+',
                 'ls': '-',
                 'lw': 0.5,
@@ -146,8 +146,8 @@ def config():
                 'zorder':3
             },
             '3dvar_coupledreanl_scoutrun_test3restart_v22' : {
-                'color' : 'orange',
-                'color2': '#9b8d62',
+                'color' : '#565A5C',
+                'color2': '#565A5C',
                 'marker': '+',
                 'ls': '-',
                 'lw': 0.5,
@@ -155,8 +155,8 @@ def config():
                 'zorder':3
             },
             '3dvar_coupledreanl_scoutrun_sfsv3' : {
-                'color' : 'orange',
-                'color2': '#9b8d62',
+                'color' : '#565A5C',
+                'color2': '#565A5C',
                 'marker': '+',
                 'ls': '-',
                 'lw': 0.5,
@@ -450,10 +450,9 @@ class GSIConvFit2ObsFig(object):
 
         Requires self.dark_theme and self.da_cycle (hours), set by
         build_timeseries(). The style is applied with figure_style.use_style
-        (with its dark theme if self.dark_theme). In dark theme the GDAS line
-        and '#003087' lines become white and 'black' lines become '#CFB87C';
-        otherwise '#CFB87C' lines become
-        black (config_dict['experiment_plot_dict'] is changed in place).
+        (with its dark theme if self.dark_theme). In dark theme the experiment
+        colors too dark for it are replaced (plot_config.use_dark_theme_colors;
+        config_dict['experiment_plot_dict'] is changed in place).
         self.window_size is days_to_smooth days (stored as self.days_to_smooth)
         and self.min_periods is the number
         of DA cycles in that window, rounded. self.time_domain spans start_date to
@@ -466,20 +465,10 @@ class GSIConvFit2ObsFig(object):
         if self.dark_theme:
             self.default_plot_color = '#CFB87C'
             self.fill_color = '#565A5C'
-            if 'GDAS' in self.config_dict['experiment_plot_dict'].keys():
-                self.config_dict['experiment_plot_dict']['GDAS']['color'] = 'white'
-
-            for expt_name in self.config_dict['experiment_plot_dict'].keys():
-                if self.config_dict['experiment_plot_dict'][expt_name]['color'] == 'black':
-                    self.config_dict['experiment_plot_dict'][expt_name]['color'] = self.default_plot_color
-                elif self.config_dict['experiment_plot_dict'][expt_name]['color'] == '#003087':
-                    self.config_dict['experiment_plot_dict'][expt_name]['color'] = 'white'
+            plot_config.use_dark_theme_colors(self.config_dict)
         else:
             self.default_plot_color = 'black'
             self.fill_color = '#A2A4A3'
-            for expt_name in self.config_dict['experiment_plot_dict'].keys():
-                if self.config_dict['experiment_plot_dict'][expt_name]['color'] == '#CFB87C':
-                    self.config_dict['experiment_plot_dict'][expt_name]['color'] = self.default_plot_color
         self.days_to_smooth = days_to_smooth
         
         self.window_size = pd.Timedelta(hours=HOURS_PER_DAY * days_to_smooth)

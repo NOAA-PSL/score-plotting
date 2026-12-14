@@ -89,7 +89,7 @@ def figures(monkeypatch):
             suptitle=' '.join(fig._suptitle.get_text().split()),
             titles=[' '.join(ax.get_title().split()) for ax in fig.axes],
             panel_labels=[text.get_text() for ax in fig.axes for text in ax.texts],
-            lines=[[(line.get_color(), line.get_linewidth(), line.get_ydata())
+            lines=[[(line.get_color(), line.get_linewidth(), line.get_linestyle(), line.get_ydata())
                     for line in ax.get_lines()] for ax in fig.axes],
             caption=caption.body())
         return save_figure(fig, path, caption, **kwargs)
@@ -119,7 +119,7 @@ def test_figure_is_saved_at_the_ams_width_with_titles_panel_labels_and_caption(
                                          'brightness temperature [metrics downloaded')
     assert 'test_db' not in figure['suptitle'] and 'test_db' not in figure['caption']
     assert figure['panel_labels'] == ['(a)', '(b)', '(c)', '(d)', '(e)', '(f)']
-    tossed = [y for _, _, y in figure['lines'][5] if np.nanmin(y, initial=0) < 0]
+    tossed = [y for *_, y in figure['lines'][5] if np.nanmin(y, initial=0) < 0]
     assert tossed and all(np.nanmin(y) == pytest.approx(-500.) for y in tossed)
     caption = figure['caption']
     assert 'channel 5 brightness temperatures, 2020-01-01 to 2020-02-29' in caption
@@ -144,18 +144,19 @@ def test_analysis_fit_keeps_its_file_name(db, figures, monkeypatch, tmp_path):
     assert (tmp_path / 'amsua' / 'gsi_radiance_amsua_ch5_oma.png').exists()
 
 
-def test_running_means_are_thinner_where_the_channel_is_not_assimilated(
-        db, figures, monkeypatch, tmp_path):
+def test_running_means_keep_their_original_line_styles(db, figures, monkeypatch, tmp_path):
+    # thick solid: channel assimilated; thin dotted: monitored only (use flag below 1)
     db.add(SCOUT, 'amsua', 'n15', 0.1, use=-1)
     db.add(CFSR, 'amsua', 'n15', 0.2, use=1)
     run(monkeypatch, tmp_path)
     figure = figures['gsi_radiance_amsua_ch5_omb.png']
     styles = radiance.config()[0]['experiment_plot_dict']
-    drawn = {(color, width) for color, width, y in figure['lines'][0] if np.isfinite(y).any()}
-    assert drawn == {(radiance.figure_style.CU['black'], 0.5),  # zero line
-                     (styles[SCOUT]['color'], radiance.MONITORED_LINEWIDTH),
-                     (styles[CFSR]['color'], radiance.figure_style.LINE_WIDTH)}
-
+    drawn = {(color, width, ls) for color, width, ls, y in figure['lines'][0]
+             if np.isfinite(y).any()}
+    assert drawn == {(radiance.figure_style.CU['black'], 0.75, '-'),  # zero line
+                     (styles[SCOUT]['color'], styles[SCOUT]['lw'], ':'),
+                     (styles[CFSR]['color'], 4 * styles[CFSR]['lw'], '-')}
+    assert 'thin and dotted where its use flag is below 1' in figure['caption']
 
 
 def test_radiance_figures_are_png_only_unless_asked(db, figures, monkeypatch, tmp_path):

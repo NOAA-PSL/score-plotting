@@ -66,10 +66,9 @@ def config():
     to determine the order of plotting.
 
     The command line is parsed with parse_arguments(): figure_output_path becomes
-    output_path. Every experiment gets its color, dash pattern and line width from
-    plot_config.LINE_STYLE_ORDER (plot_config.add_experiments). plot_data() uses the
-    'color', 'ls' and 'lw' entries of experiment_plot_dict, and the friendly_names_dict
-    entry of each experiment as its legend label.
+    output_path. plot_data() uses the 'color', 'ls' and 'lw' entries of
+    experiment_plot_dict (running means 4 times 'lw' wide, the values of each cycle
+    0.5 pt), and the friendly_names_dict entry of each experiment as its legend label.
 
     Returns:
         (config_dict, friendly_names_dict). config_dict holds output_path, experiment_list, experiment_plot_dict, region ('global'), sensor_list,
@@ -87,15 +86,62 @@ def config():
             '3dvar_coupledreanl_scoutrun_sfsv3'
                          ],
         
-        # line colors, dash patterns and widths: plot_config.LINE_STYLE_ORDER
         'experiment_plot_dict': {
-            '3dvar_coupledreanl_scoutrun_1979streamv1_test1': {},
-            '3dvar_coupledreanl_scoutrun_v1_test1': {},
-            'replay_observer_diagnostic_v1.1': {'marker': '+', 'zorder': 2},
-            '3dvar_coupledreanl_scoutrun_v2': {'marker': '+', 'zorder': 2},
-            '3dvar_coupledreanl_scoutrun_v2_osst': {'marker': '+', 'zorder': 3},
-            '3dvar_coupledreanl_scoutrun_sfs': {'marker': '+', 'zorder': 3},
-            '3dvar_coupledreanl_scoutrun_sfsv3': {'marker': '+', 'zorder': 3},
+            '3dvar_coupledreanl_scoutrun_1979streamv1_test1' : {
+                'color' : '#A2A4A3',
+                'ls': '-',
+                'lw': 1.5
+            },
+            '3dvar_coupledreanl_scoutrun_v1_test1' : {
+                'color' : '#9b8d62',
+                'ls': '-',
+                'lw': 0.75 
+            },
+        'replay_observer_diagnostic_v1.1' : {
+            'color' : '#0085CA',
+            'color2': '#0085CA',
+            'marker': '+',
+            'ls': '-',
+            'lw': 0.5,
+            'ls2': '-.',
+            'zorder':2
+            },
+        '3dvar_coupledreanl_scoutrun_v2' : {
+            'color' : '#9b8d62',
+            'color2': '#9b8d62',
+            'marker': '+',
+            'ls': '-',
+            'lw': 0.5,
+            'ls2': '--',
+            'zorder':2
+            },
+        '3dvar_coupledreanl_scoutrun_v2_osst' : {
+            'color' : '#565A5C',
+            'color2': '#565A5C',
+            'marker': '+',
+            'ls': '-',
+            'lw': 0.5,
+            'ls2': '--',
+            'zorder':3
+            },
+        '3dvar_coupledreanl_scoutrun_sfs' : {
+            'color' : '#565A5C',
+            'color2': '#565A5C',
+            'marker': '+',
+            'ls': '-',
+            'lw': 0.5,
+            'ls2': '--',
+            'zorder':3
+            },
+        '3dvar_coupledreanl_scoutrun_sfsv3' : {
+            'color' : '#565A5C',
+            'color2': '#565A5C',
+            'marker': '+',
+            'ls': '-',
+            'lw': 0.5,
+            'ls2': '--',
+            'zorder':3
+            },
         },
         'region':'global',
         'sensor_list': ['multiple', 'avhrr', 'viirs', 'amsr2', 'ssmis'],
@@ -256,16 +302,16 @@ class SOCADiagsFit2ObsFig(object):
     def config_figure_params(self, days_to_smooth=1.):
         """Apply the figure style and set the colors, the smoothing window and the time grid.
 
-        Applies figure_style.use_style (with the dark theme if self.dark_theme), gives every
-        experiment its line style for that theme (plot_config.add_line_styles) and sets
-        default_plot_color (zero lines) and fill_color. window_size is days_to_smooth days, min_periods is the rounded number of DA
+        Applies figure_style.use_style (with the dark theme if self.dark_theme), replaces the
+        experiment colors that are too dark for the dark theme
+        (plot_config.use_dark_theme_colors) and sets default_plot_color (zero lines) and fill_color. window_size is days_to_smooth days, min_periods is the rounded number of DA
         cycles in that window, and time_domain is a NaN series every self.da_cycle hours from
         config_dict['start_date'] to config_dict['stop_date']. self.dark_theme and
         self.da_cycle must already be set (build_timeseries() sets them).
         """
         figure_style.use_style(dark=self.dark_theme)
-        plot_config.add_line_styles(self.config_dict, dark=self.dark_theme)
         if self.dark_theme:
+            plot_config.use_dark_theme_colors(self.config_dict)
             self.default_plot_color = figure_style.TEXT
             self.fill_color = figure_style.LAND
         else:
@@ -590,7 +636,7 @@ class SOCADiagsFit2ObsFig(object):
                             color=self.config_dict['experiment_plot_dict']
                                 [experiment]['color'],
                             alpha=1.0,
-                            lw=self.config_dict['experiment_plot_dict']
+                            lw=4.*self.config_dict['experiment_plot_dict']
                                 [experiment]['lw'],
                             ls=self.config_dict['experiment_plot_dict']
                                 [experiment]['ls'],
@@ -638,7 +684,7 @@ class SOCADiagsFit2ObsFig(object):
                             color=self.config_dict['experiment_plot_dict']
                                 [experiment]['color'],
                             alpha=alpha_background,
-                            lw=figure_style.MIN_LINEWIDTH,
+                            lw=0.5,
                             ls='-',
                             zorder=2
                         )
@@ -650,7 +696,7 @@ class SOCADiagsFit2ObsFig(object):
                             color=self.config_dict['experiment_plot_dict']
                                 [experiment]['color'],
                             alpha=1.0,
-                            lw=self.config_dict['experiment_plot_dict']
+                            lw=4.*self.config_dict['experiment_plot_dict']
                                 [experiment]['lw'],
                             ls=self.config_dict['experiment_plot_dict']
                                 [experiment]['ls'],
@@ -682,7 +728,7 @@ class SOCADiagsFit2ObsFig(object):
                             color=self.config_dict['experiment_plot_dict']
                                 [experiment]['color'],
                             alpha=alpha_background,
-                            lw=figure_style.MIN_LINEWIDTH,
+                            lw=0.5,
                             ls='-',
                             zorder=2
                         )
@@ -694,7 +740,7 @@ class SOCADiagsFit2ObsFig(object):
                             color=self.config_dict['experiment_plot_dict']
                                 [experiment]['color'],
                             alpha=1.0,
-                            lw=self.config_dict['experiment_plot_dict']
+                            lw=4.*self.config_dict['experiment_plot_dict']
                                 [experiment]['lw'],
                             ls=self.config_dict['experiment_plot_dict']
                                 [experiment]['ls'],
