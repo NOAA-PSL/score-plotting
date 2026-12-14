@@ -161,7 +161,7 @@ def config():
                          "xbt": "expendable bathythermograph (XBT)",
                          "ctd": "conductivity-temperature-depth (CTD)",
                          "mbt": "mechanical bathythermograph (MBT)",
-                         "multiple": "SST multi-sensor L3 (ODYSSEA)",
+                         "multiple": "Multi-sensor SST",
                          "avhrr": "Advanced Very-High Resolution Radiometer",
                          "viirs": "Visible Infrared Imaging Radiometer Suite",
                          "amsr2": "Advanced Microwave Scanning Radiometer 2",

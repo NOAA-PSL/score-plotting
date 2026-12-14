@@ -128,11 +128,13 @@ def test_stale_duplicates_and_noqc_records_are_not_plotted(db, figures):
 def test_unknown_satellite_and_level_are_left_out_of_titles(db, figures):
     db.add(EXP1, SST, 'avhrr', 'n15', 'unknown', 'global', 0.3, 25000)
     db.add(EXP1, SST, 'multiple', 'ODYSSEA', 'l3', 'global', -0.1, 400000)
+    db.add(EXP1, SST, 'multiple', 'NG-GODAS', 'unknown', 'global', 0.2, 300000)
     run_sst(sensors=['multiple', 'avhrr'], experiments=[EXP1])
     rows = figures['gdas_ocean_seaSurfaceTemperature_omb.png']
     assert sorted(r['title'] for r in rows) == [
         'Bias: Advanced Very-High Resolution Radiometer NOAA-15',
-        'Bias: SST multi-sensor L3 (ODYSSEA) ODYSSEA l3']
+        'Bias: Multi-sensor SST NG-GODAS',
+        'Bias: Multi-sensor SST ODYSSEA l3']
     odyssea = next(r for r in rows if 'ODYSSEA' in r['title'])
     assert odyssea['bias_means'] == pytest.approx([-0.1])
 
