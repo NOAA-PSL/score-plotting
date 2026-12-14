@@ -451,8 +451,7 @@ class SOCADiagsFit2ObsFig(object):
             downloaded = (experiment_timeseries_datetime_init.ctime()
                           if experiment_timeseries_datetime_init else None)
             title = (f"GDAS {self.region} {variable} {self.fit_name()} "
-                     f"[metrics downloaded from {self.db_name}"
-                     f"{f' {downloaded}' if downloaded else ''}]")
+                     f"[metrics downloaded{f' {downloaded}' if downloaded else ''}]")
             self.fig.suptitle(figure_style.wrap(title, self.fig.get_size_inches()[0]))
             figure_style.label_panels(self.axes, inside=True)
 
@@ -498,7 +497,7 @@ class SOCADiagsFit2ObsFig(object):
             statistics=(f"{figure_style.running_mean_text(self.days_to_smooth, self.da_cycle, self.min_periods)} "
                         f"Statistics are averaged, and counts summed, on the {self.da_cycle:g}-hourly "
                         "data assimilation cycle grid; no significance tests."),
-            data=(f"Experiments: {names}. Metrics from the score-db database {self.db_name}"
+            data=(f"Experiments: {names}. Metrics from score-db"
                   f"{f', downloaded {downloaded}' if downloaded else ''}."))
     
     def plot_data(self, axes_row, variable, sensor, sat_level,

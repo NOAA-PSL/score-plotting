@@ -116,7 +116,8 @@ def test_figure_is_saved_at_the_ams_width_with_titles_panel_labels_and_caption(
     assert figure['titles'] == [f'{stat}: {AMSUA_CH5} ({sat})' for sat in ('MetOp-B', 'NOAA-15')
                                 for stat in ('Mean Ob - Bg', 'RMS Ob - Bg', 'Nobs used')]
     assert figure['suptitle'].startswith('GSI radiance data anal fit to obs (Ob - Bg), '
-                                         'brightness temperature [metrics downloaded: test_db')
+                                         'brightness temperature [metrics downloaded')
+    assert 'test_db' not in figure['suptitle'] and 'test_db' not in figure['caption']
     assert figure['panel_labels'] == ['(a)', '(b)', '(c)', '(d)', '(e)', '(f)']
     tossed = [y for _, _, y in figure['lines'][5] if np.nanmin(y, initial=0) < 0]
     assert tossed and all(np.nanmin(y) == pytest.approx(-500.) for y in tossed)
@@ -125,7 +126,7 @@ def test_figure_is_saved_at_the_ams_width_with_titles_panel_labels_and_caption(
     assert 'one row per satellite (MetOp-B, NOAA-15)' in caption
     assert ('Thick lines are centered 8-day running means of the 6-hourly values, drawn where '
             'all 32 cycles of the window have data') in caption
-    assert 'Experiments: scout-2, CFSR. Metrics from the score-db database test_db' in caption
+    assert 'Experiments: scout-2, CFSR. Metrics from score-db' in caption
     stem = tmp_path / 'amsua' / 'gsi_radiance_amsua_ch5_omb'
     assert stem.with_suffix('.png').exists()
     assert stem.with_suffix('.txt').read_text().strip() == caption

@@ -791,7 +791,7 @@ class GSIRadianceFit2ObsFig(object):
                 
                 downloaded = init_datetime.ctime() if init_datetime else None
                 title = (f"GSI radiance data anal fit to obs ({difference_str}), brightness "
-                         f"temperature [metrics downloaded: {self.db_name}"
+                         f"temperature [metrics downloaded"
                          f"{f' {downloaded}' if downloaded else ''}]")
                 fig.suptitle(figure_style.wrap(title, fig.get_size_inches()[0]))
                 figure_style.label_panels(axes, inside=True)
@@ -834,7 +834,7 @@ class GSIRadianceFit2ObsFig(object):
                         f"Running means are {MONITORED_LINEWIDTH:g} pt instead of "
                         f"{figure_style.LINE_WIDTH:g} pt wide where the channel's use flag is "
                         "below 1 (monitored, not assimilated). No significance tests."),
-            data=(f"Experiments: {names}. Metrics from the score-db database {self.db_name}"
+            data=(f"Experiments: {names}. Metrics from score-db"
                   f"{f', downloaded {downloaded}' if downloaded else ''}."))
 
 def run_microwave_sounders(sensor_list=['amsua', 'amsub', 'atms', 'ssmi', 'ssmis']):

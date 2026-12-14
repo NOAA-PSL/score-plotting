@@ -171,10 +171,13 @@ def test_qc_threshold_selects_usage(db):
     assert any('nonzero QC thresholds' in str(w.message) for w in caught)
 
 
-def test_figure_is_saved_with_a_caption_stating_the_statistics(db, figures, tmp_path):
+def test_figure_is_saved_with_a_caption_stating_the_statistics(db, figures, tmp_path,
+                                                                monkeypatch):
+    monkeypatch.setenv('SCORE_POSTGRESQL_DB_NAME', 'rnr_test_db')
     db.add(EXP1, SST, 'avhrr', 'metop-b', 'l3u', 'global', 0.2, 20000)
     run_sst(sensors=['avhrr'], experiments=[EXP1])
     caption = figures['gdas_ocean_seaSurfaceTemperature_omb.png caption']
     assert 'running means of the 6-hourly values' in caption
     assert 'Experiments: scout-2.' in caption
+    assert 'Metrics from score-db' in caption and 'rnr_test_db' not in caption
     assert (tmp_path / 'gdas_ocean_seaSurfaceTemperature_omb.txt').read_text().strip() == caption
