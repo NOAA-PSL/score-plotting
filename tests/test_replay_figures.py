@@ -3,6 +3,8 @@ statistics comparisons: drawn at AMS widths and saved with captions, from fake s
 records."""
 
 import importlib
+import inspect
+import itertools
 import pathlib
 import sys
 import types
@@ -20,6 +22,7 @@ from matplotlib.collections import PathCollection
 from score_plotting.core_scripts import figure_style, gsistats_timeseries
 
 START, END = '2020-01-01 00:00:00', '2020-03-01 00:00:00'
+VISIONS = (None, 'protanopia', 'deuteranopia', 'tritanopia')
 CYCLES = pd.date_range('2020-01-01', '2020-02-29 18:00', freq='6h')
 CREATED = datetime(2026, 1, 1)
 AMS = figure_style.WIDTHS['ams']
@@ -42,9 +45,10 @@ def fake_request(records):
     return Request
 
 
-def control(work_dir, fig_base_fn, stat_group, name='replay_stream6', label='increment'):
+def control(work_dir, fig_base_fn, stat_group, name='replay_stream6', label='increment',
+            color='#0085CA'):
     return {'date_range': {'datetime_str': '%Y-%m-%d %H:%M:%S', 'start': START, 'end': END},
-            'experiments': [{'graph_color': 'black', 'graph_label': label, 'name': name,
+            'experiments': [{'graph_color': color, 'graph_label': label, 'name': name,
                              'wallclock_start': '2023-07-24 20:29:23'}],
             'fig_base_fn': fig_base_fn, 'stat_groups': [stat_group], 'work_dir': str(work_dir)}
 
@@ -95,10 +99,9 @@ def test_file_counts(monkeypatch, tmp_path, saved, dark):
     figure = saved['files_count.png']
     assert figure.size == pytest.approx((AMS['full'], pfc.FIGURE_HEIGHT))
     assert figure_style.is_dark(figure.fig) == dark
-    # the original colors of the cycle hours, in both themes
+    cycle_colors = pfc.DARK_CYCLE_COLORS if dark else pfc.CYCLE_COLORS
     assert hour_marker_colors(figure.ax) == {
-        '0Z': mcolors.to_hex('lightcoral'), '6Z': mcolors.to_hex('yellowgreen'),
-        '12Z': mcolors.to_hex('skyblue'), '18Z': mcolors.to_hex('orchid')}
+        f'{hour}Z': color.lower() for hour, color in cycle_colors.items()}
     assert figure.ax.get_title(loc='left') == 'Number of files (replay_stream6)'
     assert figure.caption.summary == ('Number of files (replay_stream6) for each cycle from '
                                       '2020-01-01 00 UTC to 2020-03-01 00 UTC.')
@@ -127,10 +130,11 @@ def test_increments(monkeypatch, tmp_path, saved):
     assert figure.size == pytest.approx((AMS['full'], pin.FIGURE_HEIGHT))
     assert figure.kwargs == {'allow_title': True, 'statistics': True}
     zero_line, mean_line = figure.ax.get_lines()
-    # as before figure_style: a solid 1.5-pt running mean in the experiment's graph_color
-    # and a 0.75-pt black zero line
+    # the running mean in the experiment's graph_color; line styles as before figure_style:
+    # a solid 1.5-pt running mean and a 0.75-pt black zero line
     assert (mean_line.get_label(), mean_line.get_color(), mean_line.get_linestyle(),
-            mean_line.get_linewidth()) == ('8 day SMA', 'black', '-', 1.5)
+            mean_line.get_linewidth(), mean_line.get_alpha()) == ('8 day SMA', '#0085CA', '-',
+                                                                  1.5, 0.9)
     assert (zero_line.get_color(), zero_line.get_linewidth()) == ('black', 0.75)
     assert figure.ax.get_ylabel() == 'Potential temperature increment (°C)'
     assert figure.fig._suptitle.get_text() == pin.UFS_REPLAY_BUCKET
@@ -183,8 +187,7 @@ def test_innov_stats_profiles(monkeypatch, tmp_path, saved):
 EXPERIMENTS = ['NASA_GEOSIT_GSISTATS', 'scout_run_v1']
 STD, BIAS = 'std_GSIstage_1', 'bias_post_corr_GSIstage_1'
 # default color_list: one [std, bias] pair of colors per experiment
-PAIRS = [['#E4002B', '#f2901f'], ['#003087', '#0085CA']]
-SINGLE = ['#E4002B', '#003087']  # one color per experiment for a single statistic
+SINGLE = ['#FC3D21', '#000000']  # one color per experiment for a single statistic
 
 
 @pytest.fixture
@@ -234,11 +237,13 @@ def test_gsistats_comparisons(gsi_db, saved, tmp_path, multi_stat, per_channel, 
         # as before figure_style: the color_list colors (per channel: experiment, then
         # statistic; one statistic: experiment, then channel), every line solid and 1.5 pt
         if multi_stat:
-            expected = [PAIRS[i][j] for i in range(2) for j in range(2)] * (len(lines) // 4)
+            pairs = gsi_default_colors()
+            expected = [pairs[i][j] for i in range(2) for j in range(2)] * (len(lines) // 4)
         else:
             expected = [c for c in SINGLE for _ in range(len(lines) // 2)]
         assert [line.get_color() for line in lines] == expected
-        assert {(line.get_linestyle(), line.get_linewidth()) for line in lines} == {('-', 1.5)}
+        assert {(line.get_linestyle(), line.get_linewidth(), line.get_alpha())
+                for line in lines} == {('-', 1.5, 0.6)}
         assert figure.ax.get_legend().get_frame_on()
         assert figure.size == pytest.approx((AMS['full'], gpu.FIGURE_HEIGHT))
         assert figure.caption.data.startswith('Experiments: NASA GEOS-IT, NOAA Scout Run.')
@@ -259,3 +264,77 @@ def test_gsistats_figure_grows_to_fit_a_long_legend(saved, tmp_path):
     FigureCanvasAgg(fig).draw()  # lay the closed figure out again
     legend, axes = figure.ax.get_legend().get_window_extent(), figure.ax.bbox
     assert axes.y0 <= legend.y0 and legend.y1 <= axes.y1
+
+
+def gsi_default_colors():
+    """Default color_list of gsistats_plot_utils.run_line_plot: [std, bias] per experiment."""
+    from score_plotting.core_scripts import gsistats_plot_utils as gpu
+    return inspect.signature(gpu.run_line_plot).parameters['color_list'].default
+
+
+def drawn(color, alpha, background='#FFFFFF'):
+    """``color`` as drawn at ``alpha`` over ``background``."""
+    c, b = np.array(mcolors.to_rgb(color)), np.array(mcolors.to_rgb(background))
+    return tuple(alpha * c + (1 - alpha) * b)
+
+
+def colors_shown_together(monkeypatch, tmp_path):
+    """Default colors drawn together in each figure: (background, {label: (color, alpha)})."""
+    pfc = load('plot_file_counts', monkeypatch, tmp_path)
+    pin = load('plot_increments', monkeypatch, tmp_path)
+    assert (pfc.CYCLE_COLORS, pfc.DARK_CYCLE_COLORS, pfc.DARK_THEME_COLORS) == (
+        pin.CYCLE_COLORS, pin.DARK_CYCLE_COLORS, pin.DARK_THEME_COLORS)
+    (geos_std, geos_bias), (scout_std, scout_bias) = gsi_default_colors()
+    replay = pin.plot_control_dict_ext['experiments'][0]['graph_color']
+    scout = pfc.plot_control_dict_weakly_coupled_scout['experiments'][0]['graph_color']
+
+    def dark(color):
+        return pin.DARK_THEME_COLORS.get(mcolors.to_hex(color).upper(), color)
+
+    def hours(colors):  # markers, drawn at alpha 0.9
+        return {f'{hour}Z': (color, 0.9) for hour, color in colors.items()}
+
+    white, background = '#FFFFFF', figure_style.BACKGROUND
+    return {
+        'GSI comparison': (white, {'GEOS-IT std': (geos_std, 0.6),
+                                   'GEOS-IT bias': (geos_bias, 0.6),
+                                   'scout-atm std': (scout_std, 0.6),
+                                   'scout-atm bias': (scout_bias, 0.6)}),
+        # Replay increments (Replay file counts show a subset: no zero line)
+        'Replay': (white, {**hours(pin.CYCLE_COLORS), 'Replay': (replay, 0.9),
+                           'zero line': ('black', 1.0)}),
+        'Replay, dark': (background, {**hours(pin.DARK_CYCLE_COLORS),
+                                      'Replay': (dark(replay), 0.9),
+                                      'zero line': ('#A2A4A3', 1.0)}),
+        'scout run file counts': (white, {**hours(pfc.CYCLE_COLORS), 'scout': (scout, 0.9)}),
+        'scout run file counts, dark': (background, {**hours(pfc.DARK_CYCLE_COLORS),
+                                                     'scout': (dark(scout), 0.9)}),
+    }
+
+
+def test_default_colors_shown_together_differ(monkeypatch, tmp_path):
+    """Any two differ by CIE76 dE >= 20, as drawn and undiluted, for normal vision and
+    protanopia, deuteranopia and tritanopia."""
+    close = []
+    for figure, (background, colors) in colors_shown_together(monkeypatch, tmp_path).items():
+        for (a, (color_a, alpha_a)), (b, (color_b, alpha_b)) in itertools.combinations(
+                colors.items(), 2):
+            for alphas in ((alpha_a, alpha_b), (1.0, 1.0)):
+                pair = [drawn(color_a, alphas[0], background),
+                        drawn(color_b, alphas[1], background)]
+                if min(figure_style.min_color_difference(pair, v) for v in VISIONS) < 20:
+                    close.append((figure, a, b, alphas))
+    assert close == []
+
+
+def test_default_colors_have_contrast(monkeypatch, tmp_path):
+    """Every color has at least 3:1 contrast on its background as drawn (with its alpha)."""
+    low = {}
+    for figure, (background, colors) in colors_shown_together(monkeypatch, tmp_path).items():
+        for label, (color, alpha) in colors.items():
+            ratio = figure_style.contrast_ratio(drawn(color, alpha, background), background)
+            if ratio < 3:
+                low[figure, label] = round(ratio, 1)
+    # except GEOS-IT's NASA red, fixed in every figure (plot_config): at the comparison
+    # lines' alpha of 0.6 it has 2.3:1 on white
+    assert low == {('GSI comparison', 'GEOS-IT std'): 2.3}

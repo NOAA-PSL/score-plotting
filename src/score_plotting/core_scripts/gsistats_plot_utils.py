@@ -10,9 +10,10 @@ users shouldn't need to edit anything besides the arguments of run_line_plot(),
 which can be customized according to their needs
 
 Figures follow figure_style: they are drawn at the AMS full-page width, every
-series as before in its color_list color, solid and 1.5 pt wide (SERIES_STYLE),
-and saved with figure_style.save_figure, which writes the PNG (600 ppi), a PDF
-and the caption (.txt) side by side.
+series in its color_list color (by default the experiment colors of
+plot_config), solid and 1.5 pt wide as before (SERIES_STYLE), and saved with
+figure_style.save_figure, which writes the PNG (600 ppi), a PDF and the
+caption (.txt) side by side.
 
 for any questions, please feel free to contact Adam Schneider 
 (Adam.Schneider@noaa.gov)
@@ -58,8 +59,8 @@ def run_line_plot(make_line_plot=True, select_array_metric_types=True,
         channel_list = None, 
         start_date = '1999-01-01 00:00:00',
         stop_date = '2024-12-01 00:00:00',
-        color_list = [['#E4002B', '#f2901f'], 
-                      ['#003087', '#0085CA'],
+        color_list = [['#FC3D21', '#003DF2'],  # GEOS-IT: NASA red, a NASA blue
+                      ['#000000', '#2E4B73'],  # scout-atm: black, a CU dark blue
                       ],
         stat_pair = ['std_GSIstage_1', 'bias_post_corr_GSIstage_1'],
         y_min = None, 
@@ -93,8 +94,12 @@ def run_line_plot(make_line_plot=True, select_array_metric_types=True,
         channel_list: channels to plot (None plots all channels)
         start_date, stop_date: time range ('YYYY-MM-DD HH:MM:SS')
         color_list: colors for each experiment: a [stat 1, stat 2] pair when
-            multi_stat is True, otherwise a single color. Every line is solid
-            and 1.5 pt wide (SERIES_STYLE)
+            multi_stat is True, otherwise a single color. Each default pair
+            starts with the experiment's color, as in every figure (plot_config:
+            GEOS-IT NASA red, scout-atm black); the second colors keep the four
+            lines apart (CIE76 dE >= 20 for normal vision and color-vision
+            deficiencies, as drawn at alpha 0.6). Every line is solid and 1.5 pt
+            wide (SERIES_STYLE)
         stat_pair: the two statistics plotted when multi_stat is True
         y_min, y_max: optional vertical axis limits
         output_directory: directory where the figures (PNG and PDF) and their

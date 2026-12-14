@@ -25,6 +25,7 @@ import numpy as np
 import pandas as pd
 from pandas import DataFrame
 from matplotlib import pyplot as plt
+import matplotlib.colors as mcolors
 import matplotlib.dates as mdates
 
 from score_db.expt_file_counts import ExptFileCountRequest
@@ -33,6 +34,17 @@ from score_plotting.core_scripts import figure_style
 from score_plotting.core_scripts.plot_innov_stats import PlotInnovStatsRequest
 
 UFS_REPLAY_BUCKET = 'noaa-ufs-gefsv13replay-pds'
+REPLAY_COLOR = '#0085CA'  # NOAA light blue: Replay's experiment color (plot_config)
+# Experiment colors of the dark theme, as plot_config.DARK_THEME_COLORS; other
+# experiment colors stay
+DARK_THEME_COLORS = {'#003087': '#FFFFFF', '#901200': '#B1DC6B', '#000000': '#B500FF',
+                     '#565A5C': '#97FF00'}
+# Marker colors of the cycle hours (UTC), light and dark theme: drawn at alpha 0.9,
+# each has >= 3:1 contrast on the background, and any two, and each and the
+# experiment colors and zero line of these figures, differ by CIE76 dE >= 20 for
+# normal vision and color-vision deficiencies (tests/test_replay_figures.py)
+CYCLE_COLORS = {0: '#8D7334', 6: '#262D4C', 12: '#CC6688', 18: '#1B5944'}
+DARK_CYCLE_COLORS = {0: '#17C3E6', 6: '#E6C78A', 12: '#A6FF4C', 18: '#995C8A'}
 FIGURE_WIDTH = 'full'  # AMS full-page width, 6.5 in
 FIGURE_HEIGHT = 3.6  # in
 LEGEND_MARKER_SCALE = 2  # legend markers 6 pt tall, as before figure_style (markers 3 pt)
@@ -100,7 +112,7 @@ plot_control_dict3 = {'date_range': {'datetime_str': '%Y-%m-%d %H:%M:%S',
                                     'start': '2005-01-01 00:00:00'},
                      'db_request_name': 'expt_file_counts',
                      'method': 'GET',
-                     'experiments': [{'graph_color': 'black',
+                     'experiments': [{'graph_color': REPLAY_COLOR,
                                       'graph_label': 'Number of files',
                                       'name': 'replay_stream3',
                                       'wallclock_start': '2023-01-22 09:22:05'}],
@@ -115,7 +127,7 @@ plot_control_dict4 = {'date_range': {'datetime_str': '%Y-%m-%d %H:%M:%S',
                                     'start': '2010-01-01 00:00:00'},
                      'db_request_name': 'expt_file_counts',
                      'method': 'GET',
-                     'experiments': [{'graph_color': 'black',
+                     'experiments': [{'graph_color': REPLAY_COLOR,
                                       'graph_label': 'Number of files',
                                       'name': 'replay_stream4',
                                       'wallclock_start': '2023-01-22 09:22:05'}],
@@ -130,7 +142,7 @@ plot_control_dict5 = {'date_range': {'datetime_str': '%Y-%m-%d %H:%M:%S',
                                     'start': '2015-01-01 00:00:00'},
                      'db_request_name': 'expt_file_counts',
                      'method': 'GET',
-                     'experiments': [{'graph_color': 'black',
+                     'experiments': [{'graph_color': REPLAY_COLOR,
                                       'graph_label': 'Number of files',
                                       'name': 'replay_stream5',
                                       'wallclock_start': '2023-07-08 06:20:22'}],
@@ -145,7 +157,7 @@ plot_control_dict6 = {'date_range': {'datetime_str': '%Y-%m-%d %H:%M:%S',
                                     'start': '2020-01-01 00:00:00'},
                      'db_request_name': 'expt_file_counts',
                      'method': 'GET',
-                     'experiments': [{'graph_color': 'black',
+                     'experiments': [{'graph_color': REPLAY_COLOR,
                                       'graph_label': 'Number of files',
                                       'name': 'replay_stream6',
                                       'wallclock_start': '2023-07-24 20:29:23'}],
@@ -161,7 +173,7 @@ plot_control_dict_forward_ext = {'date_range': {'datetime_str': '%Y-%m-%d %H:%M:
                                     'start': '2024-10-01 00:00:00'},
                      'db_request_name': 'expt_metrics',
                      'method': 'GET',
-                     'experiments': [{'graph_color': 'black',
+                     'experiments': [{'graph_color': REPLAY_COLOR,
                                       'graph_label': 'Number of objects uploaded per cycle',
                                       'name': 'ufs_replay_ext',
                                       'wallclock_start': '2024-10-01 00:00:00'}],
@@ -177,7 +189,7 @@ plot_control_dict_ext = {'date_range': {'datetime_str': '%Y-%m-%d %H:%M:%S',
                                     'start': '1978-10-01 00:00:00'},
                      'db_request_name': 'expt_metrics',
                      'method': 'GET',
-                     'experiments': [{'graph_color': 'black',
+                     'experiments': [{'graph_color': REPLAY_COLOR,
                                       'graph_label': 'Number of objects uploaded per cycle',
                                       'name': 'ufs_replay_ext',
                                       'wallclock_start': '2024-10-01 00:00:00'}],
@@ -313,7 +325,9 @@ def plot_file_counts(experiments, metric, metrics_df, work_dir, fig_base_fn,
     """Draw and save the file counts of experiments[0] for each cycle of date_range.
 
     The figure (AMS full-page width, figure_style) shows the count of each cycle
-    as a marker colored by its cycle hour over a gray fill; the command line
+    as a marker in the color of its cycle hour (CYCLE_COLORS; dark theme:
+    DARK_CYCLE_COLORS) over a gray fill; other hours take the experiment's
+    graph_color (dark theme: DARK_THEME_COLORS). The command line
     (parse_arguments) sets the dark theme and the DA cycle.
     It is saved as <work_dir>/<experiment>/<fig_base_fn>_<metric>.png with a PDF
     and its caption (describe). Counts below the expected number of files of
@@ -321,12 +335,16 @@ def plot_file_counts(experiments, metric, metrics_df, work_dir, fig_base_fn,
     """
     args = parse_arguments()
     
+    graph_color = experiments[0]['graph_color']
     if args.dark_theme:
-        default_plot_color = 'white'#'#CFB87C'
+        default_plot_color = DARK_THEME_COLORS.get(mcolors.to_hex(graph_color).upper(),
+                                                   graph_color)
         fill_color = '#565A5C'
+        cycle_colors = DARK_CYCLE_COLORS
     else:
-        default_plot_color = experiments[0]['graph_color']
+        default_plot_color = graph_color
         fill_color = '#A2A4A3'
+        cycle_colors = CYCLE_COLORS
     
     da_cycle = args.da_cycle
     
@@ -371,7 +389,7 @@ def plot_file_counts(experiments, metric, metrics_df, work_dir, fig_base_fn,
             '''
             cycle_labels.append('%dZ' % row.cycle.hour)
             if row.cycle.hour == 0:
-                colors.append('lightcoral')
+                colors.append(cycle_colors[0])
                 if(row.count < 31):
                     file_count.write('%s count %02d/31 %02d-%02d-%04d %02d\n' % (expt_name,row.count,
 					      row.cycle.month,
@@ -380,7 +398,7 @@ def plot_file_counts(experiments, metric, metrics_df, work_dir, fig_base_fn,
                                               row.cycle.hour
                                           ))
             elif row.cycle.hour == 6:
-                colors.append('yellowgreen')
+                colors.append(cycle_colors[6])
                 if(row.count < 74):
                     file_count.write('%s count %02d/74 %02d-%02d-%04d %02d\n' % (expt_name,row.count,
                                               row.cycle.month,
@@ -389,7 +407,7 @@ def plot_file_counts(experiments, metric, metrics_df, work_dir, fig_base_fn,
                                               row.cycle.hour
                                           ))
             elif row.cycle.hour == 12:
-                colors.append('skyblue')
+                colors.append(cycle_colors[12])
                 if(row.count < 31):
                     file_count.write('%s count %02d/31 %02d-%02d-%04d %02d\n' % (expt_name,row.count,
                                               row.cycle.month,
@@ -398,7 +416,7 @@ def plot_file_counts(experiments, metric, metrics_df, work_dir, fig_base_fn,
                                               row.cycle.hour
                                           ))
             elif row.cycle.hour == 18:
-                colors.append('orchid')
+                colors.append(cycle_colors[18])
                 if(row.count < 29):
                     file_count.write('%s count %02d/29 %02d-%02d-%04d %02d\n' % (expt_name,row.count,
                                               row.cycle.month,

@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 from pandas import DataFrame
 from matplotlib import pyplot as plt
+import matplotlib.colors as mcolors
 import matplotlib.dates as mdates
 
 from score_db.expt_metrics import ExptMetricRequest
@@ -29,6 +30,17 @@ from score_plotting.core_scripts.plot_innov_stats import PlotInnovStatsRequest
 
 HOURS_PER_DAY = 24. # hours
 UFS_REPLAY_BUCKET = 'noaa-ufs-gefsv13replay-pds'
+REPLAY_COLOR = '#0085CA'  # NOAA light blue: Replay's experiment color (plot_config)
+# Experiment colors of the dark theme, as plot_config.DARK_THEME_COLORS; other
+# experiment colors stay
+DARK_THEME_COLORS = {'#003087': '#FFFFFF', '#901200': '#B1DC6B', '#000000': '#B500FF',
+                     '#565A5C': '#97FF00'}
+# Marker colors of the cycle hours (UTC), light and dark theme: drawn at alpha 0.9,
+# each has >= 3:1 contrast on the background, and any two, and each and the
+# experiment colors and zero line of these figures, differ by CIE76 dE >= 20 for
+# normal vision and color-vision deficiencies (tests/test_replay_figures.py)
+CYCLE_COLORS = {0: '#8D7334', 6: '#262D4C', 12: '#CC6688', 18: '#1B5944'}
+DARK_CYCLE_COLORS = {0: '#17C3E6', 6: '#E6C78A', 12: '#A6FF4C', 18: '#995C8A'}
 FIGURE_WIDTH = 'full'  # AMS full-page width, 6.5 in
 FIGURE_HEIGHT = 3.6  # in
 LEGEND_MARKER_SCALE = 2  # legend markers 6 pt tall, as before figure_style (markers 3 pt)
@@ -69,7 +81,7 @@ plot_control_dict1 = {'date_range': {'datetime_str': '%Y-%m-%d %H:%M:%S',
                                     'start': '1994-01-01 00:00:00'},
                      'db_request_name': 'expt_metrics',
                      'method': 'GET',
-                     'experiments': [{'graph_color': 'black',
+                     'experiments': [{'graph_color': REPLAY_COLOR,
                                       'graph_label': 'increment',
                                       'name': 'replay_stream1',
                                       'wallclock_start': '2023-07-08 16:25:57'}],
@@ -91,7 +103,7 @@ plot_control_dict2 = {'date_range': {'datetime_str': '%Y-%m-%d %H:%M:%S',
                                     'start': '1999-01-01 00:00:00'},
                      'db_request_name': 'expt_metrics',
                      'method': 'GET',
-                     'experiments': [{'graph_color': 'black',
+                     'experiments': [{'graph_color': REPLAY_COLOR,
                                       'graph_label': 'increment',
                                       'name': 'replay_stream2',
                                       'wallclock_start': '2023-07-24 17:56:40'}],
@@ -113,7 +125,7 @@ plot_control_dict3 = {'date_range': {'datetime_str': '%Y-%m-%d %H:%M:%S',
                                     'start': '2005-01-01 00:00:00'},
                      'db_request_name': 'expt_metrics',
                      'method': 'GET',
-                     'experiments': [{'graph_color': 'black',
+                     'experiments': [{'graph_color': REPLAY_COLOR,
                                       'graph_label': 'increment',
                                       'name': 'replay_stream3',
                                       'wallclock_start': '2023-01-22 09:22:05'}],
@@ -134,7 +146,7 @@ plot_control_dict4 = {'date_range': {'datetime_str': '%Y-%m-%d %H:%M:%S',
                                     'start': '2010-01-01 00:00:00'},
                      'db_request_name': 'expt_metrics',
                      'method': 'GET',
-                     'experiments': [{'graph_color': 'black',
+                     'experiments': [{'graph_color': REPLAY_COLOR,
                                       'graph_label': 'increment',
                                       'name': 'replay_stream4',
                                       'wallclock_start': '2023-01-22 09:22:05'}],
@@ -155,7 +167,7 @@ plot_control_dict5 = {'date_range': {'datetime_str': '%Y-%m-%d %H:%M:%S',
                                     'start': '2015-01-01 00:00:00'},
                      'db_request_name': 'expt_metrics',
                      'method': 'GET',
-                     'experiments': [{'graph_color': 'black',
+                     'experiments': [{'graph_color': REPLAY_COLOR,
                                       'graph_label': 'increment',
                                       'name': 'replay_stream5',
                                       'wallclock_start': '2023-07-08 06:20:22'}],
@@ -176,7 +188,7 @@ plot_control_dict6 = {'date_range': {'datetime_str': '%Y-%m-%d %H:%M:%S',
                                     'start': '2020-01-01 00:00:00'},
                      'db_request_name': 'expt_metrics',
                      'method': 'GET',
-                     'experiments': [{'graph_color': 'black',
+                     'experiments': [{'graph_color': REPLAY_COLOR,
                                       'graph_label': 'increment',
                                       'name': 'replay_stream6',
                                       'wallclock_start': '2023-07-24 20:29:23'}],
@@ -198,7 +210,7 @@ plot_control_dict_forward_ext = {'date_range': {'datetime_str': '%Y-%m-%d %H:%M:
                                     'end': '2026-09-30 23:59:59'},
                      'db_request_name': 'expt_metrics',
                      'method': 'GET',
-                     'experiments': [{'graph_color': 'black',
+                     'experiments': [{'graph_color': REPLAY_COLOR,
                                       'graph_label': 'increment',
                                       'name': 'ufs_replay_ext',
                                       'wallclock_start': '2024-10-01 00:00:00'}],
@@ -220,7 +232,7 @@ plot_control_dict_ext = {'date_range': {'datetime_str': '%Y-%m-%d %H:%M:%S',
                                     'end': '2025-09-30 00:00:00'},
                      'db_request_name': 'expt_metrics',
                      'method': 'GET',
-                     'experiments': [{'graph_color': 'black',
+                     'experiments': [{'graph_color': REPLAY_COLOR,
                                       'graph_label': 'increment',
                                       'name': 'ufs_replay_ext',
                                       'wallclock_start': '2024-10-01 00:00:00'}],
@@ -365,20 +377,26 @@ def plot_increments(experiments, stat, metric, metrics_df, work_dir, fig_base_fn
     """Draw and save the global stat of metric of experiments[0] for each cycle of date_range.
 
     The figure (AMS full-page width, figure_style) shows the value of each cycle
-    as a marker colored by its cycle hour over a gray fill, a zero line and the
-    centered running mean of --days_to_smooth days; the command line
-    (parse_arguments) also sets the dark theme and the DA cycle.
+    as a marker in the color of its cycle hour (CYCLE_COLORS; dark theme:
+    DARK_CYCLE_COLORS) over a gray fill, a zero line and the centered running
+    mean of --days_to_smooth days in the experiment's graph_color (dark theme:
+    DARK_THEME_COLORS), as are other hours; the command line (parse_arguments)
+    also sets the dark theme and the DA cycle.
     It is saved as <work_dir>/<experiment>/<fig_base_fn>_<stat>_<metric>.png with
     a PDF and its caption (describe).
     """
     args = parse_arguments()
     
+    graph_color = experiments[0]['graph_color']
     if args.dark_theme:
-        default_plot_color = 'white'#'#CFB87C'
+        default_plot_color = DARK_THEME_COLORS.get(mcolors.to_hex(graph_color).upper(),
+                                                   graph_color)
         fill_color = '#565A5C'
+        cycle_colors = DARK_CYCLE_COLORS
     else:
-        default_plot_color = experiments[0]['graph_color']
+        default_plot_color = graph_color
         fill_color = '#A2A4A3'
+        cycle_colors = CYCLE_COLORS
     
     time_domain = pd.Series(
         data = np.nan,
@@ -427,13 +445,13 @@ def plot_increments(experiments, stat, metric, metrics_df, work_dir, fig_base_fn
             cycle_labels.append('%dZ' % row.time_valid.hour)
             
             if row.time_valid.hour == 0:
-                colors.append('lightcoral')
+                colors.append(cycle_colors[0])
             elif row.time_valid.hour == 6:
-                colors.append('yellowgreen')
+                colors.append(cycle_colors[6])
             elif row.time_valid.hour == 12:
-                colors.append('skyblue')
+                colors.append(cycle_colors[12])
             elif row.time_valid.hour == 18:
-                colors.append('orchid')
+                colors.append(cycle_colors[18])
             else:
                 colors.append(default_plot_color)
 
