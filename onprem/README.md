@@ -99,6 +99,15 @@ to the log, so cron sends no mail; settings are given on the line.
 To try the line with cron's environment, run its command (without `20 * * * *`)
 under `env -i HOME="$HOME" PATH=/usr/bin:/bin sh -c '...'`.
 
+Before the cutover, install the line uncommented with the beta outbox and the
+non-live folder of the test (`SCORE_REMOTE_OUTBOX=/media/darr/results_beta/outbox/conv_t_omb_overlap`,
+`SCORE_TARGET_DIR=$HOME/score_staging/target`), next to the scheduled
+non-live cluster run (`cron/README.md`, "Staging one figure for the website").
+Both schedules work when the target's manifest has a `slurm_job_id` that the
+cluster's `submit.log` lists as submitted by cron at 12:30 UTC, and the pull
+log has an `OK` line from a cron run (at 20 minutes past an hour) with that
+figure's sha256.
+
 ## Is the site stale?
 - `score_pull.sh --check-stale 36` (with `SCORE_TARGET_DIR` set) prints
   `FRESH` or `STALE` with the published manifest's `rendered_at` and
@@ -137,12 +146,20 @@ keep a copy of the current live figure: it has no `.prev` copy yet.
    `SCORE_REMOTE_OUTBOX` under `/media/darr/results` and `SCORE_TARGET_DIR` set
    to the live folder.
 4. Check the first runs: `OK` in the log, `--check-stale 36` prints `FRESH`,
-   the page shows the new figure.
+   and the site serves the published files and links the figure (`URL` is the
+   web address of `SCORE_TARGET_DIR`, `PAGE` the page that shows the figure):
+
+   ```sh
+   name=type_all_gdas_gsi_conv_asm_fit_t_data_omb
+   curl -fsS -H 'Cache-Control: no-cache' "$URL/$name.png" | sha256sum    # the $name.png hash in $SCORE_TARGET_DIR/$name.sha256
+   curl -fsS -H 'Cache-Control: no-cache' "$URL/$name.manifest.json" | grep -E '"(data_through|rendered_at)"'
+   curl -fsS "$PAGE" | grep -c "$name.png"                                  # 1 or more
+   ```
 
 ## What stays unverified until the cutover
 There is no staging web site, so the test proves delivery into a non-live
 directory only. Until the cutover, nothing shows that the web server serves
 the new files: their permissions (644) and SELinux context in the live
 folder, any caching between the server and readers, and the page's link to
-the file name. The test also uses the beta outbox (`results_beta`), not
-production's, and runs by hand rather than from cron.
+the file name. The tests also use the beta outbox (`results_beta`), not
+production's; the scheduled non-live run (see Schedule) checks both cron lines.

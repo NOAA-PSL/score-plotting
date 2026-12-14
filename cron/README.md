@@ -179,5 +179,18 @@ sha256sum -c --strict type_all_gdas_gsi_conv_asm_fit_t_data_omb.sha256
 grep -E '"(data_through|rendered_at|matched_cycles)"' type_all_gdas_gsi_conv_asm_fit_t_data_omb.manifest.json
 ```
 
+Until the cutover, schedule it non-live, into the beta outbox, from a checkout
+of this branch (here `/media/darr/src/score-plot-staging`) with one
+hand-written crontab line outside any `cron/install.sh` block (save
+`crontab -l` first):
+
+```
+30 12 * * * SCORE_PLOTTING_RESULTS=/media/darr/results_beta SCORE_PLOTTING_SBATCH_OPTIONS=--mail-user=you@noaa.gov /media/darr/src/score-plot-staging/cron/submit.sh stage_conv_t_omb_overlap
+```
+
+`submit.sh` logs each submission in `/media/darr/results_beta/logs/batch/submit.log`,
+and the published manifest's `slurm_job_id` names the job that drew the figure.
+At the cutover, delete this line (`cron/install.sh` warns while it is there).
+
 The on-prem pull, `onprem/score_pull.sh`, is described in
 [`onprem/README.md`](../onprem/README.md).
