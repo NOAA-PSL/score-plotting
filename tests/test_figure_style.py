@@ -19,8 +19,11 @@ def test_width_styles_match_journal_widths(journal, width):
 
 def test_fonts_follow_the_priority_order():
     fs.use_style()
-    assert plt.rcParams["font.sans-serif"][:5] == [
-        "Helvetica", "Arial", "Nimbus Sans", "Liberation Sans", "Helvetica Neue"]
+    assert plt.rcParams["font.sans-serif"] == [
+        "Helvetica", "Arial", "Nimbus Sans", "Liberation Sans",  # AMS and their clones
+        "Helvetica Neue", "Noto Serif", "Noto Serif CJK JP",  # CU Boulder
+        "Inter", "Roboto",  # CIRES
+        "DejaVu Sans"]  # matplotlib's own
 
 
 def test_style_cycle_matches_line_colors_and_dashes():
