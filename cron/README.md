@@ -125,7 +125,7 @@ changed. Set it up and check it with:
 ```sh
 mkdir -p /contrib/$USER/media_darr     # the job fails if it does not exist (e.g. /contrib not mounted)
 cd /media/darr/results/logs/batch
-sbatch /media/darr/src/score-plot/batch_scripts/backup_media_darr.sbatch --dry-run    # this checkout; lists the files, copies nothing
+sbatch /media/darr/src/score-plot/batch_scripts/backup_media_darr.sbatch --dry-run    # this checkout; reports what it would copy, copies nothing
 ```
 
 Arguments of the batch script are passed to rsync (e.g. `--bwlimit=100m`).
