@@ -30,15 +30,13 @@ import matplotlib.dates as mdates
 
 from score_db.expt_file_counts import ExptFileCountRequest
 from score_plotting.attrs.file_counts_plot_attrs import plot_attrs
-from score_plotting.core_scripts import figure_style
+from score_plotting.core_scripts import figure_style, plot_config
 from score_plotting.core_scripts.plot_innov_stats import PlotInnovStatsRequest
 
 UFS_REPLAY_BUCKET = 'noaa-ufs-gefsv13replay-pds'
 REPLAY_COLOR = '#0085CA'  # NOAA light blue: Replay's experiment color (plot_config)
-# Experiment colors of the dark theme, as plot_config.DARK_THEME_COLORS; other
-# experiment colors stay
-DARK_THEME_COLORS = {'#003087': '#FFFFFF', '#901200': '#B1DC6B', '#000000': '#B500FF',
-                     '#565A5C': '#97FF00'}
+# experiment colors of the dark theme; other experiment colors stay
+DARK_THEME_COLORS = plot_config.DARK_THEME_COLORS
 # Marker colors of the cycle hours (UTC), light and dark theme: drawn at alpha 0.9,
 # each has >= 3:1 contrast on the background, and any two, and each and the
 # experiment colors and zero line of these figures, differ by CIE76 dE >= 20 for
