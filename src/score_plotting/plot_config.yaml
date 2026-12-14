@@ -11,14 +11,16 @@
 # experiments: appended to each figure's experiment list, in this order.
 #   key    = experiment name as stored in score-db
 #   label  = friendly name shown on figures (required)
-#   color  = line color (required); pick one not already in use
-#   optional: color2, marker, ls, lw, ls2, zorder  (matplotlib style keys)
+#   optional: marker, zorder  (matplotlib style keys)
 #   optional: figures: [conv, radiance, soca]  (default: all three)
+#   Line colors and dash patterns are not set here: each experiment gets the
+#   same pair in every figure from its place in LINE_STYLE_ORDER
+#   (core_scripts/plot_config.py), and experiments not listed there follow in
+#   the order of this file.
 # ---------------------------------------------------------------------------
 experiments:
   3dvar_coupledreanl_scoutrun_v2_overlap:
     label: scout-2-overlap
-    color: '#7b3294'
 
 # ---------------------------------------------------------------------------
 # streams: name -> figure time window, run in this order by the sbatch scripts.
