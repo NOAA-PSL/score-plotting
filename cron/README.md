@@ -63,7 +63,7 @@ Settings are at the top of `cron/crontab`; change them with `cron/install.sh --s
 |---|---|---|
 | `SCORE_PLOTTING` | set by `install.sh` | this checkout; its code runs the jobs |
 | `SCORE_PLOTTING_ENV` | `darr_score_sqlalchemy1_dev_env` | micromamba environment of every batch job |
-| `SCORE_PLOTTING_RESULTS` | `/media/darr/results` | figures in `figures/`, logs in `logs/` |
+| `SCORE_PLOTTING_RESULTS` | `/media/darr/results` | figures in `figures/`, logs in `logs/`, the website figure in `staging/` and `outbox/` |
 | `SCORE_PLOTTING_SBATCH_OPTIONS` | none | extra sbatch options for every job, e.g. `--mail-type=FAIL --mail-user=you@noaa.gov` |
 | `SCORE_PLOTTING_LOG_DAYS` | 60 | days to keep batch job logs |
 | `SCORE_MONITORING_DIR` | `/media/darr/src/score-monitoring` | obs usage dashboard script |
@@ -90,6 +90,7 @@ later in Mountain Time from March to November.
 | 07:15 | 00:15 | `plot_obs_usage_dashboard` (new) | obs usage dashboards (score-monitoring #39) |
 | 09:00 | 02:00 | `make_scout_movies` | scout map movies |
 | 11:00 | 04:00 | `plot_gsi_conv_fit_to_obs` | conventional-obs figures, every stream |
+| 12:30 | 05:30 | `stage_conv_t_omb_overlap` (commented out until the cutover) | one website figure in `outbox/` (see below) |
 | 22:30 | 15:30 | `plot_gsi_radiance_fit_to_obs_serial` | VIIRS and MWS radiance figures |
 
 Slurm jobs are submitted with `cron/submit.sh JOB`, which:
@@ -137,3 +138,46 @@ with `score_plotting.core_scripts.scout_movies` (no longer score-monitoring's
   `movies/` with the previous movie.
 
 To add a movie, add one `movie NAME 'FRAMES'` line to the batch script.
+
+## Staging one figure for the website
+The website's figures are pulled from the cluster by an on-prem cron job (the
+cluster cannot push). `stage_conv_t_omb_overlap` prepares one figure for it,
+the conventional temperature O−B pressure-bin figure of the overlap stream
+(scout-2-overlap minus scout-2), so that the pull can tell a complete, checked
+copy from a broken one. It runs `score_plotting.core_scripts.stage_figure`
+(one MPI rank, `batch` partition; see its docstring), which:
+- reads the unsmoothed records of both experiments from score-db: common
+  6-hourly cycles (first, last, count), the cycles each experiment is missing,
+  and `data_through`, the last common cycle;
+- draws only this figure, with `plot_gsi_conv_fit_to_obs.prun`, in a new
+  `$SCORE_PLOTTING_RESULTS/staging/work/<job id>/` (removed after success);
+- fails, publishing nothing, without a common cycle, with fewer than 95% of
+  the cycles from the first to the last common cycle matched
+  (`--min-matched-fraction`), if the PNG was not written by this run, does not
+  open or has odd dimensions, or if `data_through` went back
+  (`--allow-older`);
+- publishes to `$SCORE_PLOTTING_RESULTS/outbox/conv_t_omb_overlap/` by renaming
+  from a temporary directory there: `type_all_gdas_gsi_conv_asm_fit_t_data_omb.png`
+  (and `.txt`, a caption, once the figure code writes one), then
+  `.manifest.json` (window and verified data coverage, `data_through`,
+  `rendered_at`, code revision, job ID, sha256 and size of each file; no
+  database name, hosts, e-mail addresses or credentials), then `.sha256`, the
+  commit marker. An interrupted publish leaves a `.sha256` that does not match,
+  which the pull refuses until the next run repairs it.
+
+A failed job sends Slurm's FAIL mail (`--mail-type=FAIL` in the script) to the
+`--mail-user` in `SCORE_PLOTTING_SBATCH_OPTIONS`. The crontab line is commented
+out until the cutover is approved. To run it once, e.g. from the beta
+checkout:
+
+```sh
+cd /media/darr/src/score-plot-beta
+SCORE_PLOTTING_RESULTS=/media/darr/results_beta cron/submit.sh stage_conv_t_omb_overlap --mail-user=you@noaa.gov
+# when the job has COMPLETED:
+cd /media/darr/results_beta/outbox/conv_t_omb_overlap
+sha256sum -c --strict type_all_gdas_gsi_conv_asm_fit_t_data_omb.sha256
+grep -E '"(data_through|rendered_at|matched_cycles)"' type_all_gdas_gsi_conv_asm_fit_t_data_omb.manifest.json
+```
+
+The on-prem pull, `onprem/score_pull.sh`, is described in
+[`onprem/README.md`](../onprem/README.md).
