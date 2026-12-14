@@ -17,6 +17,12 @@ def test_width_styles_match_journal_widths(journal, width):
     assert plt.rcParams["font.size"] == 8 and plt.rcParams["legend.fontsize"] == 7
 
 
+def test_fonts_follow_the_priority_order():
+    fs.use_style()
+    assert plt.rcParams["font.sans-serif"][:5] == [
+        "Helvetica", "Arial", "Nimbus Sans", "Liberation Sans", "Helvetica Neue"]
+
+
 def test_style_cycle_matches_line_colors_and_dashes():
     fs.use_style()
     cycle = plt.rcParams["axes.prop_cycle"].by_key()
