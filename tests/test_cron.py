@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from time import sleep
 
 import pytest
 
@@ -115,32 +116,75 @@ def test_crontab_jobs_exist_and_keep_their_times():
         'plot_replay_file_counts': (6, 5),
         'plot_replay_increments': (6, 25),
         'backup_media_darr': (1, 0),
+        'backup_homes': (0, 45),
     }
 
 
+def run_backup(job, **settings):
+    return subprocess.run(['bash', str(REPO / 'batch_scripts' / f'{job}.sbatch')],
+                          env=dict(os.environ, **settings), capture_output=True, text=True)
+
+
 def test_backup_adds_and_updates_but_never_deletes(tmp_path):
-    source, dest = tmp_path / 'darr', tmp_path / 'contrib'
-    (source / 'opt' / 'micromamba' / 'pkgs').mkdir(parents=True)
-    (source / 'opt' / 'micromamba' / 'pkgs' / 'cached.tar.bz2').write_text('cache')
+    source, dest, other_disk = tmp_path / 'darr', tmp_path / 'contrib', tmp_path / 'other_disk'
+    for directory in ('share', 'results', 'src/repo/__pycache__', 'opt/micromamba/envs/env'):
+        (source / directory).mkdir(parents=True)
+    (source / 'share' / 'info.txt').write_text('info')
+    (source / 'src' / 'repo' / 'code.py').write_text('code')
+    (source / 'src' / 'repo' / '__pycache__' / 'code.pyc').write_text('pyc')
+    (source / 'opt' / 'micromamba' / 'envs' / 'env' / 'python').write_text('python')
+    (other_disk / 'figures').mkdir(parents=True)
+    (other_disk / 'figures' / 'figure.png').write_text('png')
+    (other_disk / 'data_raw').mkdir()
+    (source / 'results' / 'figures').symlink_to(other_disk / 'figures')
+    (source / 'data_raw').symlink_to(other_disk / 'data_raw')
     (source / 'changed.txt').write_text('old')
     (source / 'deleted.txt').write_text('deleted')
-    env = dict(os.environ, SCORE_BACKUP_SOURCE=str(source), SCORE_BACKUP_DEST=str(dest))
+    settings = {'SCORE_BACKUP_SOURCE': str(source), 'SCORE_BACKUP_DEST': str(dest)}
 
-    def backup():
-        return subprocess.run(['bash', str(REPO / 'batch_scripts' / 'backup_media_darr.sbatch')],
-                              env=env, capture_output=True, text=True)
-
-    result = backup()
+    result = run_backup('backup_media_darr', **settings)
     assert result.returncode == 1 and 'does not exist' in result.stderr and not dest.exists()
     dest.mkdir()
-    assert backup().returncode == 0
+    assert run_backup('backup_media_darr', **settings).returncode == 0
     (source / 'changed.txt').write_text('new version')
     (source / 'deleted.txt').unlink()
     (source / 'added.txt').write_text('added')
-    assert backup().returncode == 0
+    assert run_backup('backup_media_darr', **settings).returncode == 0
     assert {p.name: p.read_text() for p in dest.glob('*.txt')} == {
         'changed.txt': 'new version', 'deleted.txt': 'deleted', 'added.txt': 'added'}
-    assert not (dest / 'opt' / 'micromamba' / 'pkgs').exists()
+    assert (dest / 'share' / 'info.txt').read_text() == 'info'
+    figures = dest / 'results' / 'figures'
+    assert not figures.is_symlink() and (figures / 'figure.png').read_text() == 'png'
+    assert (dest / 'src' / 'repo' / 'code.py').exists()
+    assert not (dest / 'src' / 'repo' / '__pycache__').exists()
+    assert not (dest / 'opt').exists() and not os.path.lexists(dest / 'data_raw')
+
+
+def test_home_archives_are_full_then_incremental_and_restore(tmp_path):
+    home, dest = tmp_path / 'home' / 'someone', tmp_path / 'backups'
+    (home / '.cache').mkdir(parents=True)
+    (home / '.cache' / 'big').write_text('cache')
+    (home / 'notes.txt').write_text('first')
+    settings = {'SCORE_BACKUP_HOMES': f'{home}/', 'SCORE_BACKUP_HOME_DEST': str(dest)}
+
+    assert run_backup('backup_homes', **settings).returncode == 1 and not dest.exists()
+    dest.mkdir()
+    assert run_backup('backup_homes', **settings).returncode == 0
+    sleep(1.1)  # archive names are to the second
+    (home / 'notes.txt').write_text('second version')
+    (home / 'new.txt').write_text('new')
+    assert run_backup('backup_homes', **settings).returncode == 0
+    full, incremental = sorted((dest / 'someone').glob('*.tar.gz'))
+    assert full.name.endswith('_full.tar.gz') and incremental.name.endswith('_incr.tar.gz')
+    assert oct(full.stat().st_mode & 0o777) == '0o600'
+    restored = tmp_path / 'restored'
+    restored.mkdir()
+    for archive in (full, incremental):
+        subprocess.run(['tar', '-xzf', archive, '--listed-incremental=/dev/null', '-C', restored],
+                       check=True)
+    assert (restored / 'someone' / 'notes.txt').read_text() == 'second version'
+    assert (restored / 'someone' / 'new.txt').exists()
+    assert not (restored / 'someone' / '.cache').exists()
 
 
 def make_frames(directory, times, prefix='fv3pwv'):

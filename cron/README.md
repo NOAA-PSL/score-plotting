@@ -70,6 +70,8 @@ Settings are at the top of `cron/crontab`; change them with `cron/install.sh --s
 | `OBS_USAGE_ARCHIVE_DIR` | `/media/darr/results/obs_usage_archive` | must match the score-monitoring workflow's env file |
 | `SCOUT_WORK` | production scout workflow's `work/*` | map frames for the movies |
 | `SCORE_BACKUP_DEST` | `/contrib/$USER/media_darr` | where `backup_media_darr` copies `/media/darr`; must exist |
+| `SCORE_BACKUP_HOME_DEST` | `/contrib/$USER/home/backups` | where `backup_homes` writes its archives; must exist |
+| `SCORE_BACKUP_HOMES` | `/home/*` | home directories that `backup_homes` archives (space-separated) |
 | `MAILTO` | the local user | where cron mails problems |
 
 The batch scripts read the same variables (sbatch passes the environment to
@@ -85,6 +87,7 @@ later in Mountain Time from March to November.
 | Time (UTC) | Time (MST) | Job | Output |
 |---|---|---|---|
 | 00:00 | 17:00 (day before) | `plot_gsi_radiance_fit_to_obs_daily_update` | radiance figures, every stream |
+| 00:45 | 17:45 (day before) | `backup_homes` (new) | home directory archives (see below) |
 | 01:00 | 18:00 (day before) | `backup_media_darr` (new) | additive backup of `/media/darr` (see below) |
 | 05:30 | 22:30 (day before) | `plot_gdas_ocean_diags_fit_to_obs` | SST and sea-ice figures, every stream |
 | 06:05 | 23:05 (day before) | `plot_replay_file_counts` | replay file counts (log: `logs/output_count`) |
@@ -109,32 +112,65 @@ To add a job, add a batch script and one `cron/submit.sh` line; to add a
 stream or change figure dates, edit `src/score_plotting/plot_config.yaml`
 (no crontab change).
 
-## Backup of /media/darr
+## Backups
+Both backup jobs only add to `/contrib`; they never delete anything there. They
+fail if their destination does not exist (e.g. `/contrib` not mounted), so they
+cannot fill a node's own disk. Files the cron user cannot read (e.g. other
+users' private files) are not copied; the job log says which.
+
+### /media/darr
 `backup_media_darr` copies `/media/darr` to `$SCORE_BACKUP_DEST` (default
-`/contrib/$USER/media_darr`) with rsync. The backup is additive: new files are
-added and changed files are replaced by their latest version, but nothing is
-ever deleted from it, so files deleted from `/media/darr` stay in the backup.
-Owners, groups and device files are not kept (they need root). The micromamba
-package cache (`opt/micromamba/pkgs`) is not copied: it can be downloaded again,
-and it is hard-linked into the environments, so it would be copied twice.
+`/contrib/$USER/media_darr`) with rsync: new files are added and changed files
+are replaced by their latest version, but files deleted from `/media/darr` stay
+in the backup. It copies, in this order:
+1. `share`, the most important;
+2. `results`, including the files and directories its symbolic links point to
+   (e.g. on other disks);
+3. everything else, with symbolic links copied as links.
+
+Left out everywhere: conda environments and package caches (`micromamba`,
+`miniconda*`, `.conda`, ...), `.cache` and `__pycache__`, and `data_raw` and
+`data_clean` (on other disks); and at the top: `opt` (installed software) and
+`lost+found`. Owners, groups and device files are not kept (they need root).
 
 /contrib is slow, so the first copy can take days. The job stops after 48 h;
 the next day's run continues where it stopped, and later runs copy only what
-changed. Set it up and check it with:
+changed. A lock file in the destination stops two backups (e.g. production and
+beta crontabs) from running at once. rsync exit status 23 in the job log means
+some files (or targets of links in `results`) could not be read; 24 (files that
+vanished during the copy) counts as success. Arguments of the batch script go
+to rsync (e.g. `--dry-run`, `--bwlimit=100m`). Set it up and check it with:
 
 ```sh
-mkdir -p /contrib/$USER/media_darr     # the job fails if it does not exist (e.g. /contrib not mounted)
+mkdir -p /contrib/$USER/media_darr
 cd /media/darr/results/logs/batch
 sbatch /media/darr/src/score-plot/batch_scripts/backup_media_darr.sbatch --dry-run    # this checkout; reports what it would copy, copies nothing
 ```
 
-Arguments of the batch script are passed to rsync (e.g. `--bwlimit=100m`).
-rsync's exit status 23 in the job log means some files could not be read
-(e.g. other users' private files) and were not copied; status 24 (files that
-vanished during the copy) counts as success. A lock file in the destination
-stops two backups (e.g. production and beta crontabs) from running at once. To
-restore a directory, copy it back with
-`rsync -rlpt /contrib/$USER/media_darr/DIR/ /media/darr/DIR/`.
+To restore a directory: `rsync -rlpt /contrib/$USER/media_darr/DIR/ /media/darr/DIR/`.
+
+### Home directories
+The cluster's disks are ephemeral, so `backup_homes` archives each home
+directory in `$SCORE_BACKUP_HOMES` (default `/home/*`) into
+`$SCORE_BACKUP_HOME_DEST/USER/` (default `/contrib/$USER/home/backups`). The
+first run of each month (UTC) writes a full archive, `USER_TIME_full.tar.gz`;
+later runs write only what changed since, `USER_TIME_incr.tar.gz` (GNU tar
+`--listed-incremental`; `USER.YYYY-MM.snar` records what was archived). Left
+out: `.cache`, conda environments (`micromamba`, `miniconda*`, `.conda`, ...),
+`.local/lib`, `.npm`, `.vscode-server`, `__pycache__` and the trash. The
+archives are readable only by their owner (they may hold credentials, e.g. from
+`~/.ssh`). Set up with `mkdir -p /contrib/$USER/home/backups`.
+
+To restore a home directory as it was at an archive's time, extract that
+month's full archive, then its incremental archives in order, up to that time,
+into an empty directory (extracting an incremental archive deletes files that
+did not exist when it was made):
+
+```sh
+for a in /contrib/$USER/home/backups/USER/USER_2026-12-*.tar.gz; do
+    tar -xzf "$a" --listed-incremental=/dev/null -C /path/to/restore
+done
+```
 
 ## Obs usage dashboard (score-monitoring #39)
 The score-monitoring scout workflow's `obs_usage` task appends one record per
