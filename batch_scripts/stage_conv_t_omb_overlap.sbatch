@@ -4,7 +4,7 @@
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=2
 #SBATCH --nodes=1
-#SBATCH --time=1:00:00
+#SBATCH --time=3:00:00
 #SBATCH --partition=batch
 #SBATCH --mail-type=FAIL
 
