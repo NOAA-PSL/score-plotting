@@ -1,6 +1,6 @@
 # On-prem pull of a staged figure (`score_pull.sh`)
 
-The cluster cannot push to on-prem, so the on-prem server pulls. On the cluster,
+The on-prem server pulls the website's figures from the cluster. On the cluster,
 the Slurm job `stage_conv_t_omb_overlap` (see `cron/README.md`, "Staging one
 figure for the website") draws one figure, checks it and publishes it to an
 outbox directory, e.g. `/media/darr/results/outbox/conv_t_omb_overlap/`:

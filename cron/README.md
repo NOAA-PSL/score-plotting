@@ -140,8 +140,8 @@ with `score_plotting.core_scripts.scout_movies` (no longer score-monitoring's
 To add a movie, add one `movie NAME 'FRAMES'` line to the batch script.
 
 ## Staging one figure for the website
-The website's figures are pulled from the cluster by an on-prem cron job (the
-cluster cannot push). `stage_conv_t_omb_overlap` prepares one figure for it,
+The website's figures are pulled from the cluster by an on-prem cron job.
+`stage_conv_t_omb_overlap` prepares one figure for it,
 the conventional temperature O−B pressure-bin figure of the overlap stream
 (scout-2-overlap minus scout-2), so that the pull can tell a complete, checked
 copy from a broken one. It runs `score_plotting.core_scripts.stage_figure`
