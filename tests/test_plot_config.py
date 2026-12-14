@@ -137,3 +137,10 @@ def test_each_experiment_has_one_color_in_every_figure(production_config):
         for name, color in plotted_colors(module).items():
             colors.setdefault(name, set()).add(color)
     assert {name: c for name, c in colors.items() if len(c) > 1} == {}
+
+
+def test_cfsr_and_gdas_have_their_own_colors(production_config):
+    for module in (conv, radiance):
+        for dark in (False, True):
+            colors = plotted_colors(module, dark)
+            assert colors['cfsr'] != colors['GDAS']
