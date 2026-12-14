@@ -14,8 +14,8 @@ DEFAULT_PATH = pathlib.Path(__file__).resolve().parent.parent / 'plot_config.yam
 STYLE_DEFAULTS = {'marker': '+', 'ls': '-', 'lw': 0.5, 'ls2': '--', 'zorder': 3}
 
 # Experiment colors that are too dark for the dark theme (--dark_theme), and
-# their replacements there: NOAA dark blue (CFSR), NOAA Fisheries deep coral
-# (GDAS), black (scout-atm) and CU dark gray (scout-2-osst, SFS). With the other
+# their replacements there: NOAA dark blue (GDAS), NOAA Fisheries deep coral
+# (CFSR), black (scout-atm) and CU dark gray (scout-2-osst, SFS). With the other
 # experiment colors, any two differ by CIE76 dE >= 20 for normal vision and
 # every color-vision deficiency, also from the dark background
 # (tests/test_plot_config.py).

@@ -89,8 +89,8 @@ def config():
                  'zorder':1
             },
             'cfsr' :
-               {'color' : '#003087',
-                'color2': '#003087',
+               {'color' : '#901200',
+                'color2': '#901200',
                 'marker': 'x',
                 'ls': '-',
                 'ls2': ':',
@@ -99,7 +99,7 @@ def config():
             },
             
             'GDAS' : {
-                'color' : '#901200',
+                'color' : '#003087',
                 'ls': '-',
                 'lw': 1.0
             },

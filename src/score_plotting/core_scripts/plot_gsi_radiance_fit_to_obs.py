@@ -54,7 +54,7 @@ def config():
         
         'experiment_plot_dict': {
             'cfsr' :
-               {'color' : '#003087',
+               {'color' : '#901200',
                 'ls': '-',
                 'lw': 1.
             },
@@ -65,7 +65,7 @@ def config():
                  'lw': 1.
             },
             'GDAS' : {
-                'color' : '#901200',
+                'color' : '#003087',
                 'ls': '-',
                 'lw': 1.
             },
