@@ -8,8 +8,10 @@ gsistats_conv_timeseries for each experiment, observation type and fit variable.
 Without pressure bins, each variable gets one figure of bias, RMS and
 number-of-observations-assimilated time series with one row per observation
 instrument. With pressure bins, each variable and observation type gets a
-time-pressure figure and a seasonal profile figure. Figures are saved as PNG
-files in the output path given on the command line (or shown with
+time-pressure figure and a seasonal profile figure. Figures are drawn at the
+AMS full-page width in the publication style (figure_style) and saved by
+figure_style.save_figure as 600 ppi PNG files, each with a PDF and a caption
+(.txt) beside it, in the output path given on the command line (or shown with
 --interactive); prun() splits the work over MPI ranks.
 """
 
@@ -25,28 +27,35 @@ from scipy import stats as scipy_stats
 from matplotlib import pyplot as plt
 import matplotlib.dates as mdates
 import matplotlib.ticker as mticker
-import colorcet as cc
 import pandas as pd
 from mpi4py import MPI
 
 from score_plotting.core_scripts import gsistats_conv_timeseries
 from score_plotting.core_scripts import plot_config
+from score_plotting.core_scripts import figure_style
 
 HOURS_PER_DAY = 24. # hours
 P_TEST_LEVEL = 0.01
+# Figure heights (in) at the AMS full-page width (figure_style.WIDTHS['ams']['full'])
+ROW_HEIGHT = 1.75  # line figures: one row of bias, RMS and count panels
+TITLE_HEIGHT = 0.75  # line figures: the figure title and the legend below the panels
+LEGEND_COLUMNS = 5  # line figures: legend entries per line
+PRESSURE_ROW_HEIGHT = 1.15  # time-pressure figures: one panel, its label and its colorbar
+PRESSURE_TITLE_HEIGHT = 0.6  # time-pressure figures: the three-line figure title
+SEASON_ROW_HEIGHT = 1.9  # seasonal figures: one season of profile panels
+SEASON_TITLE_HEIGHT = 0.7  # seasonal figures: the four-line figure title
+MINUS = '\N{MINUS SIGN}'  # in the labels of the difference panels
 
 def config():
     """Add experiment name entries to experiment_list and
     experiment_plot_dict. The order of experiment_list is used
     to determine the order of plotting.
 
-    The command line is parsed with parse_arguments(): --dark_theme selects the
-    'dark_theme.mplstyle' style sheet instead of 'ams_full.mplstyle', and the
+    The command line is parsed with parse_arguments(), and the
     figure_output_path argument becomes config_dict['output_path'].
 
     Returns:
-        (config_dict, friendly_names_dict). config_dict holds the style sheet
-        location ('config_path', 'config_file'), 'output_path',
+        (config_dict, friendly_names_dict). config_dict holds 'output_path',
         'experiment_list', the plot style of each experiment
         ('experiment_plot_dict'), the observation type codes ('sensor_list'),
         the fit variables ('variable_list'), fixed color-scale limits per
@@ -55,16 +64,7 @@ def config():
         maps experiment names to the labels shown in the figures.
     """
     args = parse_arguments()
-    if args.dark_theme:
-        mpl_style_sheet = 'dark_theme.mplstyle'
-    else:
-        mpl_style_sheet = 'ams_full.mplstyle'
-        
     config_dict = {
-        'config_path':
-            os.path.join(pathlib.Path(__file__).parent.parent.resolve(),
-                         'style_lib'),
-        'config_file': [mpl_style_sheet],
         'output_path': args.figure_output_path,
         'experiment_list': [
             'cfsr',
@@ -390,6 +390,21 @@ def get_tstat(difference_timeseries, null=0.):
     
     return(tstat, p_value)
 
+def running_mean_colors_text(days, cycle_hours, min_periods):
+    """Caption sentence for the running means shown in color (time-pressure figures).
+
+    The counterpart of figure_style.running_mean_text, which describes lines.
+    """
+    cycles = round(days * HOURS_PER_DAY / cycle_hours)
+    need = "all" if min_periods >= cycles else f"at least {min_periods} of the"
+    return (f"Colors are centered {days:g}-day running means of the {cycle_hours:g}-hourly "
+            f"values in each pressure layer, drawn where {need} {cycles} cycles of the window "
+            "have data.")
+
+def download_time(when):
+    """The download time shown in titles and captions, e.g. 'Mon Dec 14 18:49 2026'."""
+    return f"{when:%a %b} {when.day} {when:%H:%M %Y}"
+
 class GSIConvFit2ObsFig(object):
     """Build fit-to-obs figures of GSI conventional observations for several experiments.
 
@@ -434,21 +449,19 @@ class GSIConvFit2ObsFig(object):
         """Set the plot style, theme colors, smoothing window and time grid.
 
         Requires self.dark_theme and self.da_cycle (hours), set by
-        build_timeseries(). The configured style sheets are applied with
-        plt.style.use(). In dark theme the GDAS line and '#003087' lines become
-        white and 'black' lines become '#CFB87C'; otherwise '#CFB87C' lines become
+        build_timeseries(). The style is applied with figure_style.use_style
+        (with its dark theme if self.dark_theme). In dark theme the GDAS line
+        and '#003087' lines become white and 'black' lines become '#CFB87C';
+        otherwise '#CFB87C' lines become
         black (config_dict['experiment_plot_dict'] is changed in place).
-        self.window_size is days_to_smooth days and self.min_periods is the number
+        self.window_size is days_to_smooth days (stored as self.days_to_smooth)
+        and self.min_periods is the number
         of DA cycles in that window, rounded. self.time_domain spans start_date to
         stop_date every da_cycle hours: a NaN Series, or, when self.array is True,
         an empty DataFrame with that index plus self.time_domain_bnds, the cell
         edges half a cycle before and after each grid time.
         """
-        if self.config_dict['config_path'] and self.config_dict['config_file']:
-            for style_file in self.config_dict['config_file']:
-                style_file_path = os.path.join(self.config_dict['config_path'],
-                                               style_file)
-                plt.style.use(style_file_path)
+        figure_style.use_style(dark=self.dark_theme)
         
         if self.dark_theme:
             self.default_plot_color = '#CFB87C'
@@ -467,6 +480,7 @@ class GSIConvFit2ObsFig(object):
             for expt_name in self.config_dict['experiment_plot_dict'].keys():
                 if self.config_dict['experiment_plot_dict'][expt_name]['color'] == '#CFB87C':
                     self.config_dict['experiment_plot_dict'][expt_name]['color'] = self.default_plot_color
+        self.days_to_smooth = days_to_smooth
         
         self.window_size = pd.Timedelta(hours=HOURS_PER_DAY * days_to_smooth)
         self.min_periods = int(
@@ -522,18 +536,19 @@ class GSIConvFit2ObsFig(object):
         For each instrument, a gsistats_conv_timeseries.GSIConvTimeSeries is built
         per experiment and metric (metrics raising KeyError are dropped with a
         warning) and drawn with plot_data() and config_fig(). The output directory
-        config_dict['output_path'] is created if missing, and the
-        SCORE_POSTGRESQL_DB_NAME environment variable is read for the titles.
+        config_dict['output_path'] is created if missing.
 
         Without pressure bins, each variable gets one figure with a row per
         instrument and bias, RMS and count columns. With pressure bins, each
         instrument of each variable gets a time-pressure figure with
         n*(n+1)//2 panel rows per metric for n experiments, and then a seasonal
-        figure (4 seasons x the metrics). finalize_fig() shows or saves each
-        figure.
+        figure (4 seasons x the metrics). Figures are drawn at the AMS full-page
+        width (figure_style.subplots), ROW_HEIGHT, PRESSURE_ROW_HEIGHT or
+        SEASON_ROW_HEIGHT inches per panel row plus the title height.
+        finalize_fig() shows or saves each figure.
 
         Parameters:
-            interactive_figure: show the figures instead of saving PNG files.
+            interactive_figure: show the figures instead of saving them.
             ncols: number of metrics shown (bias, RMS, count).
             da_cycle: DA cycle length in hours (spacing of the time grid).
             days_to_smooth: length in days of the centered rolling-mean window.
@@ -551,7 +566,10 @@ class GSIConvFit2ObsFig(object):
             
         output_dir = self.config_dict['output_path']
         
-        self.locator = mdates.AutoDateLocator(minticks=6, maxticks=12)
+        if self.array:
+            self.locator = mdates.AutoDateLocator(minticks=6, maxticks=12)
+        else:  # three panels side by side
+            self.locator = mdates.AutoDateLocator(minticks=3, maxticks=6)
         self.formatter = mdates.ConciseDateFormatter(self.locator)
         self.month_locator = mdates.MonthLocator(interval=3)
         
@@ -566,8 +584,6 @@ class GSIConvFit2ObsFig(object):
             nrows = iterator * ncols
             nmetrics=ncols
             ncols = 1
-            figsize_length = 9.06 * (nrows/9.)
-            figsize_width = 6.5
         
         
         for variable in self.variable_list:
@@ -580,12 +596,12 @@ class GSIConvFit2ObsFig(object):
                 if not self.array:
                     nrows = len(sensors_to_show)
                     iterator = 1
-                    figsize_length = 4.53 * nrows
-                    figsize_width = 4.5 * ncols
                     # instantiate figure here for single level data (line plots)    
-                    self.fig, self.axes = plt.subplots(nrows, ncols, sharex=True,sharey=False,
-                                            squeeze=False,
-                                            figsize=(figsize_width, figsize_length))
+                    self.fig, self.axes = figure_style.subplots(
+                        nrows, ncols, height=ROW_HEIGHT * nrows + TITLE_HEIGHT,
+                        dark=self.dark_theme, sharex=True, sharey=False, squeeze=False)
+                    self.plotted_experiments = []
+                    self.observation_types = []
             
                 for sensor in sensors_to_show:
                     
@@ -623,17 +639,17 @@ class GSIConvFit2ObsFig(object):
                                     self.experiment_timeseries_dict[experiment].pop(metric, None)
                                     warnings.warn(f'missing {sensor} {variable} records for '
                                                   f'{experiment} experiment: {metric}')
-                
-                        self.db_name = os.getenv('SCORE_POSTGRESQL_DB_NAME')
                         
                         if self.array:
                             self.seasonal_bias_xmax = 0
                             self.seasonal_rms_xmax = 0
                             self.seasonal_nobs_xmax = 0
                             # instantiate figure here for multi-level data (pcolormesh)
-                            self.fig, self.axes = plt.subplots(nrows, ncols, sharex=True,sharey=True,
-                                                    squeeze=False,
-                                                    figsize=(figsize_width, figsize_length))
+                            self.fig, self.axes = figure_style.subplots(
+                                nrows, ncols,
+                                height=PRESSURE_ROW_HEIGHT * nrows + PRESSURE_TITLE_HEIGHT,
+                                dark=self.dark_theme, sharex=True, sharey=True, squeeze=False)
+                            self.plotted_experiments = []
                         
                         self.plot_data(axes_row, variable, sensor, metric_unit=data_frame_to_show.metric_unit.values[0],
                                        iterator=iterator)
@@ -643,16 +659,20 @@ class GSIConvFit2ObsFig(object):
                         if self.array:
                             self.finalize_fig(variable, sensor, data_frame_to_show,
                                           experiment_timeseries_datetime_init=experiment_timeseries_datetime_init,
-                                          figsize_length=figsize_length, output_dir=output_dir)
+                                          output_dir=output_dir)
                                           
-                            self.fig, self.axes = plt.subplots(4, nmetrics, sharex=False, sharey=True,
-                                                               squeeze=False, figsize=(figsize_width, figsize_length*(nmetrics/iterator)))
+                            self.fig, self.axes = figure_style.subplots(
+                                4, nmetrics, height=SEASON_ROW_HEIGHT * 4 + SEASON_TITLE_HEIGHT,
+                                dark=self.dark_theme, sharex=False, sharey=True, squeeze=False)
+                            self.plotted_experiments = []
+                            self.season_sample_sizes = dict()
+                            self.untested_seasons = set()
                             self.plot_data(axes_row, variable, sensor, metric_unit=data_frame_to_show.metric_unit.values[0],
                                            do_seasons=True)
                                            
                             self.finalize_fig(variable, sensor, data_frame_to_show,
                                           experiment_timeseries_datetime_init=experiment_timeseries_datetime_init,
-                                          figsize_length=figsize_length*(nmetrics/iterator), output_dir=output_dir,
+                                          output_dir=output_dir,
                                           do_seasons=True)
                         
                         axes_row += (1 * iterator)
@@ -660,20 +680,26 @@ class GSIConvFit2ObsFig(object):
                 if not self.array:
                     self.finalize_fig(variable, sensor, data_frame_to_show,
                                       experiment_timeseries_datetime_init=experiment_timeseries_datetime_init,
-                                      figsize_length=figsize_length, output_dir=output_dir)
+                                      output_dir=output_dir)
                 
-    def finalize_fig(self, variable, sensor, data_frame_to_show, experiment_timeseries_datetime_init=False, figsize_length=9.06, output_dir=None,
+    def finalize_fig(self, variable, sensor, data_frame_to_show, experiment_timeseries_datetime_init=False, output_dir=None,
                      do_seasons=False):
-        """Add the figure title, then show or save the current figure and close it.
+        """Add the figure title and panel labels, then show or save the current figure and close it.
 
-        The title gives the departure type (Ob - Bg for GSI stage 1, Ob - Anal for
-        stage >= 2), self.db_name, experiment_timeseries_datetime_init and, for
-        pressure-bin figures, the date range, metric long name, instrument and
-        observation platform. If self.interactive_figure is True, plt.show() is
-        called; otherwise the figure is saved at 600 dpi as
+        The title, wrapped to the figure width, gives the departure type (Ob - Bg
+        for GSI stage 1, Ob - Anal for stage >= 2), the metric long name, the
+        download time (download_time() of experiment_timeseries_datetime_init)
+        and, for pressure-bin figures, the instrument and observation platform
+        and the configured window and the data actually plotted (coverage()).
+        Line figures get one legend of all experiments below the panels. The
+        visible panels are labeled (a), (b), ... in
+        reading order. If self.interactive_figure is True, plt.show() is
+        called; otherwise figure_style.save_figure checks the figure and saves it
+        at 600 ppi as
         output_dir/gdas_gsi_conv_asm_{variable}_omb.png (_oma.png for stage >= 2),
         prefixed with 'type_{self.sensor_id}_' for pressure-bin figures and then
-        with 'seasonal_' for seasonal figures.
+        with 'seasonal_' for seasonal figures, with a PDF and the caption (.txt,
+        describe()) beside it.
 
         Parameters:
             variable: fit variable (file name).
@@ -681,9 +707,7 @@ class GSIConvFit2ObsFig(object):
             data_frame_to_show: metrics of that instrument (title text).
             experiment_timeseries_datetime_init: datetime shown in the title, or a
                 false value to leave it out.
-            figsize_length: figure height in inches; the top 1.2 inches are left
-                for the title.
-            output_dir: directory of the PNG file.
+            output_dir: directory of the figure files.
             do_seasons: True for the seasonal figure (adds the significance-test
                 note to the title and the 'seasonal_' prefix).
         """
@@ -691,26 +715,39 @@ class GSIConvFit2ObsFig(object):
             difference_str = "Ob - Bg"
         elif self.gsi_it >= 2:
             difference_str = "Ob - Anal"
-    
-        if self.array:
-            title_str0 = f"GSI conventional data anal fit to assimilated obs ({difference_str})\nmetrics downloaded: {self.db_name}"
-        else:
-            title_str0 = f"GSI conventional data anal fit to assimilated obs ({difference_str}) metrics downloaded: {self.db_name}"
-        
+
+        downloaded = None
         if experiment_timeseries_datetime_init:
-            init_ctime = experiment_timeseries_datetime_init.ctime()
-            title_str1 = f" {init_ctime}"
-        else:
-            title_str1 = ""
+            downloaded = download_time(experiment_timeseries_datetime_init)
+        long_name = data_frame_to_show.metric_long_name.values[0]
 
         if self.array:
-            title_str1+=f"\n[{self.time_domain.index[0].strftime('%m-%d-%Y')} : {self.time_domain.index[-1].strftime('%m-%d-%Y')}] {data_frame_to_show.metric_long_name.values[0]}: {sensor}, {data_frame_to_show.metric_obs_platform.values[0]}"
+            title_lines = [
+                f"GSI conventional data anal fit to assimilated obs ({difference_str})"
+                f"{f'; metrics downloaded {downloaded}' if downloaded else ''}",
+                f"{long_name}: {sensor}, {data_frame_to_show.metric_obs_platform.values[0]}",
+                self.coverage(sensor)]
             if do_seasons:
-                title_str1+=f"\nStippling indicates $p$ < {P_TEST_LEVEL:.1g} (paired $t$-test; linear detrending; lag-1 autocorrelation adjustment)"
+                title_lines.append(f"Stippling indicates $p$ < {P_TEST_LEVEL:.1g} (paired $t$-test; linear detrending; lag-1 autocorrelation adjustment)")
+        else:
+            title_lines = [f"GSI conventional data anal fit to assimilated obs ({difference_str}): "
+                           f"{long_name}"]
+            if downloaded:
+                title_lines.append(f"metrics downloaded {downloaded}")
+            # one legend for all rows, below the panels (constrained layout cannot stack a
+            # legend above the panels under the figure title)
+            handles = dict()
+            for ax in self.axes.flat:
+                for line in ax.get_lines():
+                    handles.setdefault(line.get_label(), line)
+            labels = [self.friendly_names_dict[e] for e in self.plotted_experiments
+                      if self.friendly_names_dict[e] in handles]
+            if labels:
+                self.fig.legend([handles[label] for label in labels], labels,
+                                loc='outside lower center', ncols=min(len(labels), LEGEND_COLUMNS))
             
-        self.fig.suptitle(f"{title_str0}{title_str1}")
-        plt.tight_layout()
-        plt.subplots_adjust(top = 1. - 1.2 / figsize_length)
+        self.fig.suptitle(figure_style.wrap('\n'.join(title_lines), self.fig.get_size_inches()[0]))
+        figure_style.label_panels([ax for ax in self.axes.flat if ax.get_visible()], inside=True)
         
         if self.interactive_figure:
             plt.show()
@@ -724,8 +761,160 @@ class GSIConvFit2ObsFig(object):
                 fig_title = f'type_{str_sensor}_' + fig_title
             if do_seasons:
                 fig_title = 'seasonal_' + fig_title
-            plt.savefig(os.path.join(output_dir, fig_title), dpi=600)
-        plt.close()                    
+            figure_style.save_figure(self.fig, os.path.join(output_dir, fig_title),
+                                     self.describe(sensor, data_frame_to_show, downloaded,
+                                                   do_seasons=do_seasons),
+                                     allow_title=True, statistics=True)
+        plt.close(self.fig)
+
+    def data_cycles(self, sensor):
+        """The common cycles of the plotted series: sorted times, within the configured
+        window, at which every experiment in self.plotted_experiments has 'asm' records
+        of each of its metrics of sensor (from the loaded time series; metrics without
+        records are not plotted and are skipped)."""
+        start = pd.Timestamp(self.config_dict['start_date'])
+        stop = pd.Timestamp(self.config_dict['stop_date'])
+        common = None
+        for experiment in self.plotted_experiments:
+            for metric, timeseries in self.experiment_timeseries_dict[experiment].items():
+                times = timeseries.timestamp_dict[metric].get(sensor, {}).get('asm', [])
+                if len(times) > 0:
+                    times = {pd.Timestamp(t) for t in times}
+                    common = times if common is None else common & times
+        return sorted(t for t in common or () if start <= t <= stop)
+
+    def coverage(self, sensor):
+        """Title line of the pressure-bin figures: the configured window and the first
+        and last common cycle of the plotted series (data_cycles())."""
+        window = (f"window {self.config_dict['start_date'][:10]} to "
+                  f"{self.config_dict['stop_date'][:10]}")
+        cycles = self.data_cycles(sensor)
+        if not cycles:
+            return f"{window}; no data common to the experiments"
+        return f"{window}; data {cycles[0]:%Y-%m-%d %H} UTC to {cycles[-1]:%Y-%m-%d %H} UTC"
+
+    def describe(self, sensor, data_frame_to_show, downloaded=None, do_seasons=False):
+        """Caption (figure_style.Caption) of the current figure.
+
+        Summary: the GSI fit (O-B for GSI stage 1, O-A for stage >= 2), the metric
+        long name, the observation types and the configured window; details: the
+        panels (with the difference first experiment minus second experiment of the
+        pressure-bin figures); statistics: the running means, or, for seasonal
+        figures, the seasonal means, their spread and the significance test of
+        plot_seasons(); data: the experiments shown, for pressure-bin figures the
+        number, first and last of their common cycles (data_cycles()), and the
+        download time from score-db.
+
+        Parameters:
+            sensor: instrument name.
+            data_frame_to_show: metrics of that instrument (long name and
+                observation platform).
+            downloaded: download time shown in the title, or None.
+            do_seasons: describe the seasonal figure.
+        """
+        state, short = ('analysis', 'O-A') if self.gsi_it >= 2 else ('background', 'O-B')
+        start, stop = self.config_dict['start_date'][:10], self.config_dict['stop_date'][:10]
+        long_name = data_frame_to_show.metric_long_name.values[0]
+        platform = data_frame_to_show.metric_obs_platform.values[0]
+        fit = (f"GSI {state} fit to assimilated conventional observations (observation minus "
+               f"{state}, {short}), {long_name}")
+        shown = ', '.join(self.friendly_names_dict.get(e, e) for e in self.plotted_experiments)
+        source = (f"Metrics from score-db{f', downloaded {downloaded}' if downloaded else ''}.")
+
+        if not self.array:
+            return figure_style.Caption(
+                summary=(f"{fit}, window {start} to {stop}: bias (mean {short}; left), RMS of "
+                         f"{short} (center) and number of observations assimilated (right) of "
+                         "each experiment, one row per observation type: "
+                         f"{', '.join(self.observation_types)}."),
+                details=("The experiments are overlaid in each panel, in the colors and line "
+                         "widths of the legend below the panels; a horizontal line marks zero bias. "
+                         "All lines are statistics of assimilated (used) observations; the figure "
+                         "shows no unused observations."),
+                statistics=(f"{figure_style.running_mean_text(self.days_to_smooth, self.da_cycle, self.min_periods)} "
+                            "No significance tests."),
+                data=f"Experiments: {shown or 'none'}. {source}")
+
+        names = [self.friendly_names_dict.get(e, e) for e in self.experiment_list]
+        difference = f"{names[0]} minus {names[1]}" if len(names) > 1 else None
+        observations = (f"all observation types ({sensor}, {platform})"
+                        if str(self.sensor_id) == 'all' else
+                        f"observation type {self.sensor_id} ({sensor}, {platform})")
+        cycles = self.data_cycles(sensor)
+        if cycles:
+            coverage = (f"The experiments shown have assimilated-observation records at "
+                        f"{len(cycles)} common cycles, from {cycles[0]:%Y-%m-%d %H} UTC to "
+                        f"{cycles[-1]:%Y-%m-%d %H} UTC, in the window {start} to {stop}.")
+        else:
+            coverage = ("The experiments shown have no assimilated-observation records at "
+                        f"common cycles in the window {start} to {stop}.")
+        data = f"Experiments: {shown or 'none'}. {coverage} {source}"
+        if do_seasons:
+            sizes = ', '.join(f"{self.season_sample_sizes[season]} {season}"
+                              for season in ('DJF', 'MAM', 'JJA', 'SON')
+                              if season in self.season_sample_sizes
+                              and season not in self.untested_seasons)
+            test = ""
+            if difference:
+                test = (f" Stippling marks the pressure layers where a paired, two-sided t test of "
+                        f"the seasonal-mean differences {difference} (bias and RMS) gives "
+                        f"p < {P_TEST_LEVEL:g} ({100 * (1 - P_TEST_LEVEL):g}% confidence); the "
+                        "lag-1 autocorrelation r1 of the linearly detrended differences inflates "
+                        "the variance of the mean difference, and reduces the effective sample "
+                        "size, by the factor (1 + r1)/(1 - r1). Layers whose p value is undefined, "
+                        "e.g. with too few seasonal means, are not stippled.")
+                if sizes:
+                    test += f" The tests use {sizes} seasonal means."
+                if self.untested_seasons:
+                    untested = ', '.join(s for s in ('JJA', 'MAM', 'DJF', 'SON')
+                                         if s in self.untested_seasons)
+                    test += (f" Blue cross-hatching marks seasons ({untested}) where the test "
+                             "could not be computed (missing or infinite values).")
+            experiments = (f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1
+                           else names[0])
+            return figure_style.Caption(
+                summary=(f"{fit}, {observations}, window {start} to {stop}: seasonal profiles "
+                         f"of the number of observations assimilated (left), the RMS of {short} "
+                         f"(center) and the bias (mean {short}; right) of {experiments}, for "
+                         "JJA, MAM, DJF and SON (rows, top to bottom)."),
+                details=("Lines, with thick bars spanning each pressure layer, are each "
+                         "experiment's mean over the years of its seasonal means, in the color and "
+                         "line style of the legend (all statistics are of assimilated, used "
+                         "observations); shading spans "
+                         "plus or minus two standard deviations of the seasonal means across "
+                         "years; thin vertical lines are the values of each cycle of the season. "
+                         "The horizontal axes end at the color limits of the time-pressure "
+                         "figure."),
+                statistics=("Seasonal means average December-February (DJF), March-May (MAM), "
+                            "June-August (JJA) and September-November (SON) of each year, "
+                            "including partial seasons at the ends of the window; means and "
+                            f"standard deviations are across years.{test}"),
+                data=data)
+
+        rows = len(self.axes)
+        letters = figure_style.panel_letters(rows)
+        group = rows // 3
+        panels = (f"{names[0]}, {names[1]} and the difference {difference}" if difference
+                  else names[0])
+        blocks = '; '.join(
+            f"{statistic} ({letters[i * group]})" if group == 1 else
+            f"{statistic} ({letters[i * group]})-({letters[(i + 1) * group - 1]})"
+            for i, statistic in enumerate(('number of observations assimilated',
+                                           f'RMS of {short}', f'bias (mean {short})')))
+        return figure_style.Caption(
+            summary=(f"{fit}, {observations}, window {start} to {stop}: time-pressure sections "
+                     f"of the number of observations assimilated, the RMS of {short} and the "
+                     "bias in each pressure layer."),
+            details=(f"Panels, top to bottom: {blocks}; in each group, {panels}, as labeled "
+                     f"above each panel. The experiment panels of each statistic share the "
+                     f"color limits of {names[0]}. Color limits are the configured limits of the "
+                     "variable or else the 97.725th (bias, RMS) or 90th (counts) percentile of "
+                     "the absolute smoothed values; arrows on the colorbars mark values beyond "
+                     "them."),
+            statistics=(f"{running_mean_colors_text(self.days_to_smooth, self.da_cycle, self.min_periods)} "
+                        "Differences are taken cycle by cycle before the running mean. No "
+                        "significance tests."),
+            data=data)
     
     def config_fig(self, ncols, axes_row, sensor, data_frame_to_show, iterator=None, nmetrics=3):
         """Set the titles, labels, ticks and axis scales of one instrument's panels.
@@ -735,8 +924,11 @@ class GSIConvFit2ObsFig(object):
         row whose index is a multiple of 8) and an inverted log pressure axis
         labeled 'atm p (hPa)' (1100-350 hPa if the unit is 'percent of
         qsaturation guess', otherwise 1100-75 hPa). Otherwise the bias, RMS and
-        count panels of row axes_row get titles, y labels, date ticks and, on the
-        bias panel, a zero line.
+        count panels of row axes_row get titles (instrument and observation
+        platform, wrapped to the column width), y labels with the units
+        (figure_style.units), date ticks and, on the bias panel, a zero line, and
+        the row's instrument and platform are added to self.observation_types
+        (for the caption).
 
         Parameters:
             ncols: number of panel columns (line-plot figures).
@@ -786,9 +978,14 @@ class GSIConvFit2ObsFig(object):
                 self.axes[axes_row + i, 0].set_ylabel('atm p (hPa)')
                 
         else:
-            self.axes[axes_row, 0].set_title(f'{sensor}, {data_frame_to_show.metric_obs_platform.values[0]}')
-            self.axes[axes_row, 1].set_title(f'{sensor}, {data_frame_to_show.metric_obs_platform.values[0]}')
-            self.axes[axes_row, 2].set_title(f'{sensor}, {data_frame_to_show.metric_obs_platform.values[0]}')
+            platform = data_frame_to_show.metric_obs_platform.values[0]
+            self.observation_types.append(f'{sensor} ({platform})')
+            # subplot titles wrapped to the column width
+            title = figure_style.wrap(f'{sensor}, {platform}',
+                                      self.fig.get_size_inches()[0] / ncols)
+            self.axes[axes_row, 0].set_title(title)
+            self.axes[axes_row, 1].set_title(title)
+            self.axes[axes_row, 2].set_title(title)
     
 
             self.axes[axes_row, 0].tick_params(axis='x', which='both', top=True, bottom=True,
@@ -808,10 +1005,11 @@ class GSIConvFit2ObsFig(object):
                 self.axes[axes_row, col_idx].xaxis.set_major_formatter(self.formatter)
                 self.axes[axes_row, col_idx].xaxis.set_minor_locator(self.month_locator)
                 
-            # vertical axes labels
-            self.axes[axes_row, 0].set_ylabel(f'Bias {data_frame_to_show.metric_long_name.values[0]}')
-            self.axes[axes_row, 1].set_ylabel(f'RMS {data_frame_to_show.metric_long_name.values[0]}')
-            self.axes[axes_row, 2].set_ylabel('Number of obs assimilated')
+            # vertical axes labels (the metric long name is in the figure title)
+            units = figure_style.units(data_frame_to_show.metric_unit.values[0])
+            self.axes[axes_row, 0].set_ylabel(f'Bias ({units})')
+            self.axes[axes_row, 1].set_ylabel(f'RMS ({units})')
+            self.axes[axes_row, 2].set_ylabel('Obs assimilated')
 
             if self.dark_theme:
                 self.axes[axes_row, 0].axhline(color='#A2A4A3', lw=0.5)
@@ -825,12 +1023,17 @@ class GSIConvFit2ObsFig(object):
         timeseries_df (time x pressure layer) is averaged with resample('QS-DEC'),
         giving one DJF, MAM, JJA and SON mean per year. In rows 0-3 (JJA, MAM, DJF,
         SON) of column axes_col, the mean of these seasonal means is drawn at the
-        layer midpoints with a band of +/- 2 standard deviations (ddof=1) across
-        years, and every value of the season is drawn as a vertical segment
-        spanning its layer. If seasonal_mean_diffs is given, layers where
-        get_tstat() gives p < P_TEST_LEVEL are stippled from xmin to xmax; if the
-        p-value is None, all layers are hatched instead. The last column of
-        timeseries_df is not plotted.
+        layer midpoints (in the experiment's color and 'ls2' line style, 1 pt,
+        with 3-pt bars spanning each layer) with a band of +/- 2 standard
+        deviations (ddof=1) across years, and every value of the season is drawn
+        as a vertical segment spanning its layer ('color2', alpha 0.5). If
+        seasonal_mean_diffs is given, layers where get_tstat() gives
+        p < P_TEST_LEVEL are stippled from xmin to xmax in default_plot_color;
+        if the p-value is None, all layers are hatched instead (blue 'x*'), and
+        the season is added to self.untested_seasons. The number of seasonal
+        means of the differences with data is kept in
+        self.season_sample_sizes[season] (both are used by describe()). The last
+        column of timeseries_df is not plotted.
 
         Parameters:
             timeseries_df: DataFrame indexed by time with one column per layer.
@@ -882,6 +1085,9 @@ class GSIConvFit2ObsFig(object):
             std = data.std(axis=0, ddof=1)
             if seasonal_mean_diffs is not None:
                 tstat, p_value = get_tstat(seasonal_mean_diffs_dict[season])
+                self.season_sample_sizes[season] = max(
+                    len(seasonal_mean_diffs_dict[season].dropna(how='all')),
+                    self.season_sample_sizes.get(season, 0))
                 
                 if p_value is None:
                     # markup figure if bad values
@@ -889,6 +1095,7 @@ class GSIConvFit2ObsFig(object):
                     dplevs_sig = dplevs
                     sig_edgecolor = '#096FAE'
                     sig_hatch = 'x*'
+                    self.untested_seasons.add(season)
                     
                 else:
                     # markup figure with stippling for significant differences
@@ -896,21 +1103,23 @@ class GSIConvFit2ObsFig(object):
                     
                     plevs_bnds_sig = plevs_bnds[:-1][sig[:-1]]
                     dplevs_sig = dplevs[sig[:-1]]
-                    sig_edgecolor = '#000000'
+                    sig_edgecolor = self.default_plot_color
                     sig_hatch = '...'
                                 
-                self.axes[season_row_map[season], axes_col].barh(
-                    plevs_bnds_sig,
-                    align='edge',
-                    width=xmax - xmin,
-                    height=dplevs_sig,
-                    left=xmin,
-                    edgecolor=sig_edgecolor,
-                    facecolor='none',
-                    lw=0.,
-                    hatch=sig_hatch,
-                    zorder=5,
-                )
+                # the hatch takes sig_edgecolor: edgecolor in matplotlib < 3.10, hatch.color after
+                with plt.rc_context({'hatch.color': sig_edgecolor}):
+                    self.axes[season_row_map[season], axes_col].barh(
+                        plevs_bnds_sig,
+                        align='edge',
+                        width=xmax - xmin,
+                        height=dplevs_sig,
+                        left=xmin,
+                        edgecolor=sig_edgecolor,
+                        facecolor='none',
+                        lw=0.,
+                        hatch=sig_hatch,
+                        zorder=5,
+                    )
                             
             self.axes[season_row_map[season], axes_col].fill_betweenx(
                 plevs,
@@ -946,7 +1155,7 @@ class GSIConvFit2ObsFig(object):
                 self.axes[season_row_map[season], -1].tick_params(
                     axis='y', which='both', left=True, right=True, labelright=True)
                 if season_row_map[season] == 0:
-                    self.axes[0, 0].legend(loc='upper left')
+                    self.axes[0, 0].legend(loc='best')
                     
             if self.dark_theme:
                 self.axes[season_row_map[season], axes_col].grid(True)
@@ -989,8 +1198,9 @@ class GSIConvFit2ObsFig(object):
         unless do_seasons is True, smoothed with a centered rolling mean
         (self.window_size, self.min_periods).
 
-        Line plots (no pressure bins): the raw (alpha_background) and smoothed
-        series go in columns 0 (bias), 1 (RMS) and 2 (count) of row axes_row.
+        Line plots (no pressure bins): the raw (0.5 pt, alpha_background) and
+        smoothed (4 * the experiment's 'lw', its 'ls' and 'color') series go in
+        columns 0 (bias), 1 (RMS) and 2 (count) of row axes_row.
         Pressure bins: pcolormesh panels of the smoothed series in the panel
         blocks pos = 0 (count), 1 (RMS) and 2 (bias), one row per experiment; with
         the second experiment, a panel of the smoothed first-minus-second
@@ -1000,7 +1210,14 @@ class GSIConvFit2ObsFig(object):
         config_dict['color_limits'][variable] or else the 97.725th percentile of
         the absolute smoothed values; count limits use the 90th percentile. The
         first experiment sets the limits of the experiment panels and of the
-        seasonal x axes. With do_seasons, plot_seasons() fills the count, RMS and
+        seasonal x axes. Biases and all differences use the diverging colormap
+        figure_style.DIVERGING centered on zero, RMS and counts the sequential
+        figure_style.SEQUENTIAL; colorbars (figure_style.colorbar) get arrows
+        where values exceed the limits and are labeled with the quantity and
+        unit, and a left-aligned panel title names the experiment or the
+        difference ('<first> − <second>', true minus sign). Every experiment
+        drawn is added to
+        self.plotted_experiments. With do_seasons, plot_seasons() fills the count, RMS and
         bias columns of the seasonal figure (0, 1 and 2 when axes_row is 0),
         testing the stored bias and RMS differences.
 
@@ -1008,8 +1225,9 @@ class GSIConvFit2ObsFig(object):
             axes_row: first panel row of the instrument.
             variable: fit variable (selects config_dict['color_limits']).
             sensor: instrument name.
-            metric_unit: unit of the metrics, used in labels and to choose the
-                bias color map; 'percent of qsaturation guess' is shown as '%'.
+            metric_unit: unit of the metrics, used in labels as formatted by
+                figure_style.units ('percent of qsaturation guess' is shown as
+                '%', 'm/s' as 'm s$^{-1}$').
             alpha_foreground: unused.
             alpha_background: opacity of the raw (unsmoothed) lines.
             iterator: panel rows per metric (pressure-bin figures).
@@ -1019,13 +1237,8 @@ class GSIConvFit2ObsFig(object):
         exp_comp_dict = dict()
         var_limits = self.config_dict.get('color_limits', {}).get(variable, {})
         experiment_idx = 0
-        if metric_unit == 'percent of qsaturation guess':
-            metric_unit = '%'
-            bias_cmap = cc.cm.CET_CBD1
-        elif metric_unit == 'm/s':
-            bias_cmap = cc.cm.CET_D2_r
-        else:
-            bias_cmap = cc.cm.CET_D1A_r
+        metric_unit = figure_style.units(metric_unit)
+        bias_cmap = figure_style.colormap(figure_style.DIVERGING)
         
         for experiment, timeseries_dict in self.experiment_timeseries_dict.items():
             exp_comp_dict[experiment_idx] = dict()
@@ -1035,6 +1248,8 @@ class GSIConvFit2ObsFig(object):
                 if sensor in timeseries_data.timestamp_dict[metric].keys():
                     value_arr = timeseries_data.value_dict[metric][sensor]['asm']
                     timestamp_arr = timeseries_data.timestamp_dict[metric][sensor]['asm']
+                    if len(timestamp_arr) > 0 and experiment not in self.plotted_experiments:
+                        self.plotted_experiments.append(experiment)
                     if self.array:
                         plevs_bot_arr = np.array([float(p) for p in timeseries_data.pressure_levs_dict[metric][sensor]['asm']['plev_bot']])
                         plevs_top_arr = np.array([float(p) for p in timeseries_data.pressure_levs_dict[metric][sensor]['asm']['plev_top']])
@@ -1101,11 +1316,12 @@ class GSIConvFit2ObsFig(object):
                             shading='flat',
                             rasterized=True,
                             )
-                        fig = self.axes[axes_row + experiment_idx+ pos*iterator, 0].get_figure()
-                        cbar = fig.colorbar(pcmesh, ax=self.axes[axes_row + experiment_idx+ pos*iterator, 0], aspect=5, pad=0.02)
+                        cbar = figure_style.colorbar(pcmesh, ax=self.axes[axes_row + experiment_idx+ pos*iterator, 0], aspect=5, pad=0.02)
                         cbar.locator = mticker.MaxNLocator(nbins=5)
                         cbar.update_ticks()
-                        cbar.set_label(f'bias ({metric_unit})\n{self.friendly_names_dict[experiment]}')
+                        cbar.set_label(f'bias ({metric_unit})')
+                        self.axes[axes_row + experiment_idx + pos*iterator, 0].set_title(
+                            self.friendly_names_dict[experiment], loc='left')
                         
                         if experiment_idx == 1:
                             diffs = exp_comp_dict[experiment_idx-1][metric][sensor]['values'] - exp_comp_dict[experiment_idx][metric][sensor]['values']
@@ -1115,7 +1331,7 @@ class GSIConvFit2ObsFig(object):
                                 min_periods=self.min_periods,
                                 center=True
                             ).mean()
-                            label_to_show = f'{self.friendly_names_dict[exp_comp_dict[experiment_idx-1][metric][sensor]["expname"]]} - {self.friendly_names_dict[exp_comp_dict[experiment_idx][metric][sensor]["expname"]]}'
+                            label_to_show = f'{self.friendly_names_dict[exp_comp_dict[experiment_idx-1][metric][sensor]["expname"]]} {MINUS} {self.friendly_names_dict[exp_comp_dict[experiment_idx][metric][sensor]["expname"]]}'
                             vmax = var_limits.get('bias_diff')
                             if vmax is None:
                                 vmax = np.nanquantile(np.abs(values_to_plot.values), 0.97725)
@@ -1130,11 +1346,12 @@ class GSIConvFit2ObsFig(object):
                                 rasterized=True,
                                 )
                             
-                            fig = self.axes[axes_row+1 + experiment_idx+ pos*iterator, 0].get_figure()
-                            cbar = fig.colorbar(pcmesh, ax=self.axes[axes_row+1 + experiment_idx+ pos*iterator, 0], aspect=5, pad=0.02)
+                            cbar = figure_style.colorbar(pcmesh, ax=self.axes[axes_row+1 + experiment_idx+ pos*iterator, 0], aspect=5, pad=0.02)
                             cbar.locator = mticker.MaxNLocator(nbins=5)
                             cbar.update_ticks()
-                            cbar.set_label(f'bias ({metric_unit})\n{label_to_show}')
+                            cbar.set_label(f'bias ({metric_unit})')
+                            self.axes[axes_row + 1 + experiment_idx + pos*iterator, 0].set_title(
+                                label_to_show, loc='left')
                         elif experiment_idx > 1:
                             warnings.warn("inter-experiment differences not supported for more than two experiments")
                     elif not do_seasons:
@@ -1165,8 +1382,6 @@ class GSIConvFit2ObsFig(object):
                             label=self.friendly_names_dict[experiment],
                             zorder=3
                         )
-
-                        self.axes[axes_row, 0].legend(loc='upper right')
                 
                 elif metric.split('_')[0] == 'rms' and sensor in timeseries_data.timestamp_dict[metric].keys() and len(timestamp_arr) > 0:
                     # RMS error plot
@@ -1220,18 +1435,19 @@ class GSIConvFit2ObsFig(object):
                             self.time_domain_bnds.index,
                             plevs_bnds,
                             rmse_values_smooth.values[:,:-1].T,
-                            cmap=cc.cm.CET_L3_r,
+                            cmap=figure_style.colormap(figure_style.SEQUENTIAL),
                             vmax = self.seasonal_rms_xmax,
                             vmin = 0,
                             shading='flat',
                             rasterized=True,
                             )
                         
-                        fig = self.axes[axes_row + experiment_idx + pos*iterator, 0].get_figure()
-                        cbar = fig.colorbar(pcmesh, ax=self.axes[axes_row + experiment_idx + pos*iterator, 0], aspect=5, pad=0.02)
+                        cbar = figure_style.colorbar(pcmesh, ax=self.axes[axes_row + experiment_idx + pos*iterator, 0], aspect=5, pad=0.02)
                         cbar.locator = mticker.MaxNLocator(nbins=5)
                         cbar.update_ticks()
-                        cbar.set_label(f'RMSD ({metric_unit})\n{self.friendly_names_dict[experiment]}')
+                        cbar.set_label(f'RMSD ({metric_unit})')
+                        self.axes[axes_row + experiment_idx + pos*iterator, 0].set_title(
+                            self.friendly_names_dict[experiment], loc='left')
                         
                         if experiment_idx == 1:
                             diffs = exp_comp_dict[experiment_idx-1][metric][sensor]['values'] - exp_comp_dict[experiment_idx][metric][sensor]['values']
@@ -1241,7 +1457,7 @@ class GSIConvFit2ObsFig(object):
                                 min_periods=self.min_periods,
                                 center=True,
                             ).mean()
-                            label_to_show = f'{self.friendly_names_dict[exp_comp_dict[experiment_idx-1][metric][sensor]["expname"]]} - {self.friendly_names_dict[exp_comp_dict[experiment_idx][metric][sensor]["expname"]]}'
+                            label_to_show = f'{self.friendly_names_dict[exp_comp_dict[experiment_idx-1][metric][sensor]["expname"]]} {MINUS} {self.friendly_names_dict[exp_comp_dict[experiment_idx][metric][sensor]["expname"]]}'
                             vmax = var_limits.get('rms_diff')
                             if vmax is None:
                                 vmax = np.nanquantile(np.abs(values_to_plot.values), 0.97725)
@@ -1249,18 +1465,19 @@ class GSIConvFit2ObsFig(object):
                                 self.time_domain_bnds.index,
                                 plevs_bnds,
                                 values_to_plot.values[:,:-1].T,
-                                cmap=cc.cm.CET_D7,
+                                cmap=figure_style.colormap(figure_style.DIVERGING),
                                 vmax = vmax,
                                 vmin = -vmax,
                                 shading='flat',
                                 rasterized=True,
                                 )
                             
-                            fig = self.axes[axes_row+1 + experiment_idx + pos*iterator, 0].get_figure()
-                            cbar = fig.colorbar(pcmesh, ax=self.axes[axes_row+1 + experiment_idx + pos*iterator, 0], aspect=5, pad=0.02)
+                            cbar = figure_style.colorbar(pcmesh, ax=self.axes[axes_row+1 + experiment_idx + pos*iterator, 0], aspect=5, pad=0.02)
                             cbar.locator = mticker.MaxNLocator(nbins=5)
                             cbar.update_ticks()
-                            cbar.set_label(f'RMSD ({metric_unit})\n{label_to_show}')
+                            cbar.set_label(f'RMSD ({metric_unit})')
+                            self.axes[axes_row + 1 + experiment_idx + pos*iterator, 0].set_title(
+                                label_to_show, loc='left')
                         elif experiment_idx > 1:
                             warnings.warn("inter-experiment differences not supported for more than two experiments")
                         
@@ -1336,18 +1553,19 @@ class GSIConvFit2ObsFig(object):
                             self.time_domain_bnds.index,
                             plevs_bnds,
                             nobs_used_smooth.values[:,:-1].T,
-                            cmap=cc.cm.CET_L1_r,
+                            cmap=figure_style.colormap(figure_style.SEQUENTIAL),
                             vmax = self.seasonal_nobs_xmax,
                             vmin = 0,
                             shading='flat',
                             rasterized=True,
                             )
                         
-                        fig = self.axes[axes_row + experiment_idx +pos*iterator, 0].get_figure()
-                        cbar = fig.colorbar(pcmesh, ax=self.axes[axes_row + experiment_idx +pos*iterator, 0], aspect=5, pad=0.02)
+                        cbar = figure_style.colorbar(pcmesh, ax=self.axes[axes_row + experiment_idx +pos*iterator, 0], aspect=5, pad=0.02)
                         cbar.locator = mticker.MaxNLocator(nbins=5)
                         cbar.update_ticks()
-                        cbar.set_label(f'n obs\n{self.friendly_names_dict[experiment]}')
+                        cbar.set_label('n obs')
+                        self.axes[axes_row + experiment_idx + pos*iterator, 0].set_title(
+                            self.friendly_names_dict[experiment], loc='left')
                         
                         if experiment_idx == 1:
                             diffs = exp_comp_dict[experiment_idx-1][metric][sensor]['values'] - exp_comp_dict[experiment_idx][metric][sensor]['values']
@@ -1356,24 +1574,26 @@ class GSIConvFit2ObsFig(object):
                                 min_periods=self.min_periods,
                                 center=True,
                             ).mean()
-                            label_to_show = f'{self.friendly_names_dict[exp_comp_dict[experiment_idx-1][metric][sensor]["expname"]]} - {self.friendly_names_dict[exp_comp_dict[experiment_idx][metric][sensor]["expname"]]}'
+                            label_to_show = f'{self.friendly_names_dict[exp_comp_dict[experiment_idx-1][metric][sensor]["expname"]]} {MINUS} {self.friendly_names_dict[exp_comp_dict[experiment_idx][metric][sensor]["expname"]]}'
                             vmax = np.nanquantile(np.abs(values_to_plot.values), 0.9)
                             pcmesh = self.axes[axes_row+ 1 + experiment_idx +pos*iterator, 0].pcolormesh(
                                 self.time_domain_bnds.index,
                                 plevs_bnds,
                                 values_to_plot.values[:,:-1].T,
-                                cmap=cc.cm.CET_D7_r,
+                                cmap=figure_style.colormap(figure_style.DIVERGING),
                                 vmax = vmax,
                                 vmin = -vmax,
                                 shading='flat',
                                 rasterized=True,
                                 )
                             
-                            fig = self.axes[axes_row+1 + experiment_idx +pos*iterator, 0].get_figure()
-                            cbar = fig.colorbar(pcmesh, ax=self.axes[axes_row+1 + experiment_idx +pos*iterator, 0], aspect=5, pad=0.02)
+                            # arrows mark the values beyond the 90th-percentile limits
+                            cbar = figure_style.colorbar(pcmesh, ax=self.axes[axes_row+1 + experiment_idx +pos*iterator, 0], aspect=5, pad=0.02)
                             cbar.locator = mticker.MaxNLocator(nbins=5)
                             cbar.update_ticks()
-                            cbar.set_label(f'n obs\n{label_to_show}')
+                            cbar.set_label('n obs')
+                            self.axes[axes_row + 1 + experiment_idx + pos*iterator, 0].set_title(
+                                label_to_show, loc='left')
                         elif experiment_idx > 1:
                             warnings.warn("inter-experiment differences not supported for more than two experiments")
                         
