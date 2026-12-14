@@ -28,6 +28,9 @@ ROW_HEIGHT = 2.0  # in: one row of panels and its three-line titles
 TITLE_HEIGHT = 0.5  # in: the figure title
 LABEL_WIDTH = 0.6  # in: tick labels and label left of each panel
 MONITORED_LINEWIDTH = 0.5  # pt: running means while the channel is not assimilated
+# Radiance makes thousands of figures a day: PNG only unless $SCORE_FIGURE_FORMATS says
+# otherwise (a PDF would add about 2 MB and 5 s per figure)
+FIGURE_FORMATS = 'png'
 
 def config():
     """Add experiment name entries to experiment_list and
@@ -802,7 +805,8 @@ class GSIRadianceFit2ObsFig(object):
                     figure_style.save_figure(
                         fig, os.path.join(output_dir, fig_title),
                         self.describe(sensor, channel_num, sat_labels, downloaded),
-                        allow_title=True, statistics=True)
+                        allow_title=True, statistics=True,
+                        formats=os.environ.get('SCORE_FIGURE_FORMATS', FIGURE_FORMATS))
                 plt.close(fig)
 
     def describe(self, sensor, channel_num, satellites, downloaded=None):

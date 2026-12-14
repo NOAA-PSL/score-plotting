@@ -154,3 +154,15 @@ def test_running_means_are_thinner_where_the_channel_is_not_assimilated(
     assert drawn == {(radiance.figure_style.CU['black'], 0.5),  # zero line
                      (styles[SCOUT]['color'], radiance.MONITORED_LINEWIDTH),
                      (styles[CFSR]['color'], radiance.figure_style.LINE_WIDTH)}
+
+
+
+def test_radiance_figures_are_png_only_unless_asked(db, figures, monkeypatch, tmp_path):
+    db.add(SCOUT, 'amsua', 'n15', 0.1)
+    monkeypatch.delenv('SCORE_FIGURE_FORMATS')
+    run(monkeypatch, tmp_path / 'default')
+    assert sorted(p.suffix for p in (tmp_path / 'default' / 'amsua').iterdir()) == ['.png', '.txt']
+    monkeypatch.setenv('SCORE_FIGURE_FORMATS', 'png pdf')
+    run(monkeypatch, tmp_path / 'both')
+    assert sorted(p.suffix for p in (tmp_path / 'both' / 'amsua').iterdir()) == [
+        '.pdf', '.png', '.txt']
