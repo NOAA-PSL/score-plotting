@@ -160,3 +160,13 @@ def test_colorbar_marks_clipped_data():
     mesh = ax.pcolormesh(np.linspace(0, 2, 20).reshape(4, 5), cmap=fs.colormap(fs.SEQUENTIAL),
                          vmin=0, vmax=1)
     assert fs.colorbar(mesh, ax=ax).extend == "max"
+
+
+def test_long_series_are_rasterized_in_the_pdf(tmp_path):
+    fig, ax = fs.subplots(row_height=1.5)
+    x = np.arange(60000)
+    (dense,) = ax.plot(x, np.sin(x / 500), lw=fs.MIN_LINEWIDTH)
+    (short,) = ax.plot([0, 60000], [0, 0], lw=0.5)
+    fs.save_figure(fig, tmp_path / "dense", fs.Caption("Test."), formats="pdf")
+    assert dense.get_rasterized() and not short.get_rasterized()
+    assert (tmp_path / "dense.pdf").stat().st_size < 1_000_000

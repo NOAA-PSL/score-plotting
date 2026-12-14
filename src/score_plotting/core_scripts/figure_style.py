@@ -415,6 +415,28 @@ def check_lines(fig):
                              f"not for line {line.get_label()!r}")
 
 
+RASTERIZE_POINTS = 2000  # data series with more points are rasterized in PDFs
+
+
+def rasterize_dense(fig, points=RASTERIZE_POINTS):
+    """Rasterize, in vector output, the data series and fills of more than ``points``
+    points and every mesh, so that PDFs stay small; text, axes and short lines stay
+    vector. The rasters take the figure's savefig resolution (600 ppi)."""
+    from matplotlib.collections import PathCollection, PolyCollection, QuadMesh
+    from matplotlib.lines import Line2D
+
+    for artist in fig.findobj(lambda a: isinstance(a, (Line2D, PolyCollection, PathCollection,
+                                                       QuadMesh))):
+        if isinstance(artist, QuadMesh):
+            count = points + 1
+        elif isinstance(artist, Line2D):
+            count = len(artist.get_xdata())
+        else:
+            count = sum(len(path.vertices) for path in artist.get_paths())
+        if count > points:
+            artist.set_rasterized(True)
+
+
 def _formats(formats):
     if formats is None:
         formats = os.environ.get("SCORE_FIGURE_FORMATS", "png pdf")
@@ -431,7 +453,8 @@ def save_figure(fig, path, caption, number=None, journal="ams", statistics=False
     """Check ``fig`` against the conventions, then save it and its caption.
 
     ``path`` names the figure without or with an extension: the PNG (600 ppi),
-    the PDF (vector, fonts embedded as TrueType) and the caption (.txt) are
+    the PDF (vector, fonts embedded as TrueType, long data series rasterized at
+    600 ppi by rasterize_dense) and the caption (.txt) are
     written side by side. ``formats`` (default: $SCORE_FIGURE_FORMATS, else
     "png pdf") selects the image files. The caption starts with the journal's
     figure label when ``number`` is given. The figure must be a journal width
@@ -460,7 +483,8 @@ def save_figure(fig, path, caption, number=None, journal="ams", statistics=False
     stem.parent.mkdir(parents=True, exist_ok=True)
     for kind in _formats(formats):
         if kind == "pdf":
-            fig.savefig(stem.with_name(stem.name + ".pdf"), format="pdf",
+            rasterize_dense(fig)
+            fig.savefig(stem.with_name(stem.name + ".pdf"), format="pdf", dpi=600,
                         metadata={"CreationDate": None})
         else:
             fig.savefig(stem.with_name(stem.name + ".png"), format="png", dpi=600)
