@@ -146,15 +146,22 @@ def ffmpeg(tmp_path, monkeypatch):
 
 def test_movie_replaces_output_and_archives_the_old_one(tmp_path, ffmpeg):
     make_frames(tmp_path / 'work', ['1997010100', '1997010106'])
+    (tmp_path / 'work' / 'fv3pwv_1997010100.txt').write_text('PWV. Map projection: Equal Earth.\n')
     out, archive = tmp_path / 'results' / 'fv3pwv.mpg', tmp_path / 'results' / 'movies'
     out.parent.mkdir()
     out.write_text('yesterday')
+    out.with_suffix('.txt').write_text("yesterday's caption")
     status = scout_movies.main(['--archive-dir', str(archive), str(out),
                                 str(tmp_path / 'work' / 'fv3pwv_*.png')])
     assert status == 0
     assert out.read_text().strip() == '2'
     assert (archive / 'fv3pwv.mpg').read_text() == 'yesterday'
-    assert sorted(p.name for p in out.parent.iterdir()) == ['fv3pwv.mpg', 'movies']
+    assert (archive / 'fv3pwv.txt').read_text() == "yesterday's caption"
+    caption = out.with_suffix('.txt').read_text()
+    assert caption.startswith('fv3pwv.mpg: 2 frames, 25 per second (0.1 s), one map per cycle '
+                              'in time order, from 1997-01-01 00 UTC to 1997-01-01 06 UTC.')
+    assert caption.endswith('PWV. Map projection: Equal Earth.\n')
+    assert sorted(p.name for p in out.parent.iterdir()) == ['fv3pwv.mpg', 'fv3pwv.txt', 'movies']
 
 
 def test_failed_movie_leaves_the_old_one(tmp_path, ffmpeg, monkeypatch):

@@ -14,6 +14,12 @@ once, from the most recently written file. The movie is encoded with ffmpeg
 replaces OUTPUT; the previous OUTPUT is first moved to --archive-dir. If there
 are no frames or ffmpeg fails, OUTPUT is left unchanged and the exit status is 1.
 The output format follows OUTPUT's extension (e.g. .mpg or .mp4).
+
+Next to OUTPUT, a caption file (OUTPUT with the suffix .txt) gives the movie's
+timeline (frames, frame rate, duration, first and last cycle) and the caption of
+its first frame, the .txt that the score-monitoring mappers write beside each
+frame (map projection, background, statistics and sources). The previous
+caption is archived with the previous movie.
 """
 
 import argparse
@@ -52,8 +58,31 @@ def select_frames(patterns):
     return frames, count - len(frames)
 
 
+def _when(stamp):
+    """A frame time 'YYYYMMDDHH' as 'YYYY-MM-DD HH UTC'."""
+    if not stamp:
+        return 'an unknown time'
+    return f'{stamp[:4]}-{stamp[4:6]}-{stamp[6:8]} {stamp[8:10]} UTC'
+
+
+def movie_caption(output, frames, rate):
+    """Return the movie's caption: its timeline, then the caption of its first frame."""
+    lines = [f'{Path(output).name}: {len(frames)} frames, {rate} per second '
+             f'({len(frames) / rate:.1f} s), one map per cycle in time order, from '
+             f'{_when(frame_time(frames[0]))} to {_when(frame_time(frames[-1]))}.',
+             f'First frame: {frames[0]}',
+             f'Last frame: {frames[-1]}']
+    frame_caption = Path(frames[0]).with_suffix('.txt')
+    if frame_caption.is_file():
+        lines += ['', f'Each frame ({frame_caption.name}):', frame_caption.read_text().strip()]
+    return '\n'.join(lines) + '\n'
+
+
 def make_movie(output, frames, rate=25, bitrate='2400k', archive_dir=None):
-    """Encode frames into output with ffmpeg; raise RuntimeError if ffmpeg fails."""
+    """Encode frames into output with ffmpeg and write its caption (movie_caption) beside it.
+
+    Raise RuntimeError if ffmpeg fails; then neither the movie nor its caption changes.
+    """
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
     partial = output.with_name(f'.{output.stem}.partial{output.suffix}')
@@ -67,10 +96,16 @@ def make_movie(output, frames, rate=25, bitrate='2400k', archive_dir=None):
     if result.returncode != 0 or not partial.is_file():
         partial.unlink(missing_ok=True)
         raise RuntimeError(f'ffmpeg failed ({result.returncode}): {result.stderr.strip()}')
-    if archive_dir and output.is_file():
-        Path(archive_dir).mkdir(parents=True, exist_ok=True)
-        os.replace(output, Path(archive_dir) / output.name)
+    caption = output.with_suffix('.txt')
+    if archive_dir:
+        for previous in (output, caption):
+            if previous.is_file():
+                Path(archive_dir).mkdir(parents=True, exist_ok=True)
+                os.replace(previous, Path(archive_dir) / previous.name)
     os.replace(partial, output)
+    partial_caption = caption.with_name(f'.{caption.name}.partial')
+    partial_caption.write_text(movie_caption(output, frames, rate))
+    os.replace(partial_caption, caption)
 
 
 def main(argv=None):

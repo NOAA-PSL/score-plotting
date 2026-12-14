@@ -129,6 +129,11 @@ with `score_plotting.core_scripts.scout_movies` (no longer score-monitoring's
   moved to `movies/`. A failure (no frames, ffmpeg error) leaves the old movie
   in place and fails the job;
 - frames are linked in a private temporary directory, not copied to a shared
-  `/tmp`, so runs cannot mix frames.
+  `/tmp`, so runs cannot mix frames;
+- each movie gets a caption file beside it (`NAME.txt`): the timeline (frames,
+  frame rate, duration, first and last cycle) and the caption of its first
+  frame, which the score-monitoring mappers write next to each frame (map
+  projection, background, statistics, sources). The previous caption moves to
+  `movies/` with the previous movie.
 
 To add a movie, add one `movie NAME 'FRAMES'` line to the batch script.
