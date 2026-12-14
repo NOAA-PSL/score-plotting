@@ -69,6 +69,7 @@ Settings are at the top of `cron/crontab`; change them with `cron/install.sh --s
 | `SCORE_MONITORING_DIR` | `/media/darr/src/score-monitoring` | obs usage dashboard script |
 | `OBS_USAGE_ARCHIVE_DIR` | `/media/darr/results/obs_usage_archive` | must match the score-monitoring workflow's env file |
 | `SCOUT_WORK` | production scout workflow's `work/*` | map frames for the movies |
+| `SCORE_BACKUP_DEST` | `/contrib/$USER/media_darr` | where `backup_media_darr` copies `/media/darr`; must exist |
 | `MAILTO` | the local user | where cron mails problems |
 
 The batch scripts read the same variables (sbatch passes the environment to
@@ -84,6 +85,7 @@ later in Mountain Time from March to November.
 | Time (UTC) | Time (MST) | Job | Output |
 |---|---|---|---|
 | 00:00 | 17:00 (day before) | `plot_gsi_radiance_fit_to_obs_daily_update` | radiance figures, every stream |
+| 01:00 | 18:00 (day before) | `backup_media_darr` (new) | additive backup of `/media/darr` (see below) |
 | 05:30 | 22:30 (day before) | `plot_gdas_ocean_diags_fit_to_obs` | SST and sea-ice figures, every stream |
 | 06:05 | 23:05 (day before) | `plot_replay_file_counts` | replay file counts (log: `logs/output_count`) |
 | 06:25 | 23:25 (day before) | `plot_replay_increments` | replay increments (log: `logs/output_inc`) |
@@ -106,6 +108,33 @@ the login node), runs on a compute node through Slurm.
 To add a job, add a batch script and one `cron/submit.sh` line; to add a
 stream or change figure dates, edit `src/score_plotting/plot_config.yaml`
 (no crontab change).
+
+## Backup of /media/darr
+`backup_media_darr` copies `/media/darr` to `$SCORE_BACKUP_DEST` (default
+`/contrib/$USER/media_darr`) with rsync. The backup is additive: new files are
+added and changed files are replaced by their latest version, but nothing is
+ever deleted from it, so files deleted from `/media/darr` stay in the backup.
+Owners, groups and device files are not kept (they need root). The micromamba
+package cache (`opt/micromamba/pkgs`) is not copied: it can be downloaded again,
+and it is hard-linked into the environments, so it would be copied twice.
+
+/contrib is slow, so the first copy can take days. The job stops after 48 h;
+the next day's run continues where it stopped, and later runs copy only what
+changed. Set it up and check it with:
+
+```sh
+mkdir -p /contrib/$USER/media_darr     # the job fails if it does not exist (e.g. /contrib not mounted)
+cd /media/darr/results/logs/batch
+sbatch /media/darr/src/score-plot/batch_scripts/backup_media_darr.sbatch --dry-run    # this checkout; lists the files, copies nothing
+```
+
+Arguments of the batch script are passed to rsync (e.g. `--bwlimit=100m`).
+rsync's exit status 23 in the job log means some files could not be read
+(e.g. other users' private files) and were not copied; status 24 (files that
+vanished during the copy) counts as success. A lock file in the destination
+stops two backups (e.g. production and beta crontabs) from running at once. To
+restore a directory, copy it back with
+`rsync -rlpt /contrib/$USER/media_darr/DIR/ /media/darr/DIR/`.
 
 ## Obs usage dashboard (score-monitoring #39)
 The score-monitoring scout workflow's `obs_usage` task appends one record per

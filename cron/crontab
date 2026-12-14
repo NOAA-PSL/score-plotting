@@ -24,6 +24,8 @@ SCORE_MONITORING_DIR=/media/darr/src/score-monitoring
 OBS_USAGE_ARCHIVE_DIR=/media/darr/results/obs_usage_archive
 # map frames of the score-monitoring scout workflow, for the movies
 SCOUT_WORK=/media/f_input_reanal_prod_data/cylc-run/score-monitoring/cylc_scout_v2/scout_*_install*/run*/work/*
+# additive backup of /media/darr; default /contrib/$USER/media_darr, which must exist
+# SCORE_BACKUP_DEST=/contrib/you/media_darr
 
 # ---- jobs --------------------------------------------------------------------
 # m  h  dom mon dow  command   (times are UTC, the cluster time zone; MST = UTC-7)
@@ -40,3 +42,6 @@ SCOUT_WORK=/media/f_input_reanal_prod_data/cylc-run/score-monitoring/cylc_scout_
 # replay file counts and increments (score-db only)
 5  6  *   *   *    $SCORE_PLOTTING/cron/submit.sh plot_replay_file_counts
 25 6  *   *   *    $SCORE_PLOTTING/cron/submit.sh plot_replay_increments
+
+# additive rsync backup of /media/darr to /contrib (never deletes from the backup)
+0  1  *   *   *    $SCORE_PLOTTING/cron/submit.sh backup_media_darr

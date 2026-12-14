@@ -114,7 +114,33 @@ def test_crontab_jobs_exist_and_keep_their_times():
         'plot_obs_usage_dashboard': (7, 15),
         'plot_replay_file_counts': (6, 5),
         'plot_replay_increments': (6, 25),
+        'backup_media_darr': (1, 0),
     }
+
+
+def test_backup_adds_and_updates_but_never_deletes(tmp_path):
+    source, dest = tmp_path / 'darr', tmp_path / 'contrib'
+    (source / 'opt' / 'micromamba' / 'pkgs').mkdir(parents=True)
+    (source / 'opt' / 'micromamba' / 'pkgs' / 'cached.tar.bz2').write_text('cache')
+    (source / 'changed.txt').write_text('old')
+    (source / 'deleted.txt').write_text('deleted')
+    env = dict(os.environ, SCORE_BACKUP_SOURCE=str(source), SCORE_BACKUP_DEST=str(dest))
+
+    def backup():
+        return subprocess.run(['bash', str(REPO / 'batch_scripts' / 'backup_media_darr.sbatch')],
+                              env=env, capture_output=True, text=True)
+
+    result = backup()
+    assert result.returncode == 1 and 'does not exist' in result.stderr and not dest.exists()
+    dest.mkdir()
+    assert backup().returncode == 0
+    (source / 'changed.txt').write_text('new version')
+    (source / 'deleted.txt').unlink()
+    (source / 'added.txt').write_text('added')
+    assert backup().returncode == 0
+    assert {p.name: p.read_text() for p in dest.glob('*.txt')} == {
+        'changed.txt': 'new version', 'deleted.txt': 'deleted', 'added.txt': 'added'}
+    assert not (dest / 'opt' / 'micromamba' / 'pkgs').exists()
 
 
 def make_frames(directory, times, prefix='fv3pwv'):
