@@ -149,8 +149,8 @@ def config():
         'units': {'seaSurfaceTemperature': r'$^{\circ}$C',
                   'seaIceFraction': 'unitless'},
         # bias (+/-) and RMSE (from 0) axis limits, the same for every row, O-B and O-A
-        'y_limits': {'seaSurfaceTemperature': {'bias': 1.0, 'rms': 2.0},
-                     'seaIceFraction': {'bias': 0.5, 'rms': 1.0}},
+        'y_limits': {'seaSurfaceTemperature': {'bias': 0.5, 'rms': 1.0},
+                     'seaIceFraction': {'bias': 0.15, 'rms': 0.3}},
         'start_date': '1978-10-01 12:00:00', # first DA cycle of the time grid
         'stop_date': '2026-09-30 23:59:59',
     }
