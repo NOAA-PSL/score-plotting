@@ -22,10 +22,13 @@ from mpi4py import MPI
 
 from score_plotting.core_scripts import soca_diags_timeseries
 from score_plotting.core_scripts import plot_config
+from score_plotting.core_scripts import figure_style
 from score_plotting.core_scripts import satellite_names
 
 HOURS_PER_DAY = 24. # hours
 DATE_FORMAT = '%Y-%m-%d %H:%M:%S'
+ROW_HEIGHT = 1.9  # in: one row of panels and its three-line titles
+TITLE_HEIGHT = 0.5  # in: the figure title
 
 def align_to_time_domain(timeseries, time_domain, da_cycle, how='mean'):
     """Place a timeseries on the DA cycle grid of time_domain.
@@ -62,30 +65,18 @@ def config():
     experiment_plot_dict. The order of experiment_list is used
     to determine the order of plotting.
 
-    The command line is parsed with parse_arguments(): --dark_theme selects the
-    'dark_theme.mplstyle' style sheet instead of 'full_3x3pg.mplstyle' (config_path is the
-    'style_lib' directory in the parent of this module's directory), and figure_output_path
-    becomes output_path. plot_data() uses the 'color', 'ls' and 'lw' entries of
-    experiment_plot_dict, and the friendly_names_dict entry of each experiment as its legend
-    label.
+    The command line is parsed with parse_arguments(): figure_output_path becomes
+    output_path. plot_data() uses the 'color', 'ls' and 'lw' entries of
+    experiment_plot_dict (running means 4 times 'lw' wide, the values of each cycle
+    0.5 pt), and the friendly_names_dict entry of each experiment as its legend label.
 
     Returns:
-        (config_dict, friendly_names_dict). config_dict holds config_path, config_file,
-        output_path, experiment_list, experiment_plot_dict, region ('global'), sensor_list,
+        (config_dict, friendly_names_dict). config_dict holds output_path, experiment_list, experiment_plot_dict, region ('global'), sensor_list,
         variable_list, units per variable, and the start_date and stop_date of the time grid.
         friendly_names_dict maps experiment and sensor names to legend labels and row titles.
     """
     args = parse_arguments()
-    if args.dark_theme:
-        mpl_style_sheet = 'dark_theme.mplstyle'
-    else:
-        mpl_style_sheet = 'full_3x3pg.mplstyle'
-        
     config_dict = {
-        'config_path':
-            os.path.join(pathlib.Path(__file__).parent.parent.resolve(),
-                         'style_lib'),
-        'config_file': [mpl_style_sheet],
         'output_path': args.figure_output_path,
         'experiment_list': [
             'replay_observer_diagnostic_v1.1',
@@ -102,13 +93,13 @@ def config():
                 'lw': 1.5
             },
             '3dvar_coupledreanl_scoutrun_v1_test1' : {
-                'color' : '#8D7334',
+                'color' : '#9b8d62',
                 'ls': '-',
                 'lw': 0.75 
             },
         'replay_observer_diagnostic_v1.1' : {
-            'color' : '#29cfed',
-            'color2': '#29cfed',
+            'color' : '#0085CA',
+            'color2': '#0085CA',
             'marker': '+',
             'ls': '-',
             'lw': 0.5,
@@ -125,8 +116,8 @@ def config():
             'zorder':2
             },
         '3dvar_coupledreanl_scoutrun_v2_osst' : {
-            'color' : 'orange',
-            'color2': '#9b8d62',
+            'color' : '#565A5C',
+            'color2': '#565A5C',
             'marker': '+',
             'ls': '-',
             'lw': 0.5,
@@ -134,8 +125,8 @@ def config():
             'zorder':3
             },
         '3dvar_coupledreanl_scoutrun_sfs' : {
-            'color' : 'orange',
-            'color2': '#9b8d62',
+            'color' : '#565A5C',
+            'color2': '#565A5C',
             'marker': '+',
             'ls': '-',
             'lw': 0.5,
@@ -143,8 +134,8 @@ def config():
             'zorder':3
             },
         '3dvar_coupledreanl_scoutrun_sfsv3' : {
-            'color' : 'orange',
-            'color2': '#9b8d62',
+            'color' : '#565A5C',
+            'color2': '#565A5C',
             'marker': '+',
             'ls': '-',
             'lw': 0.5,
@@ -170,7 +161,7 @@ def config():
                          "xbt": "expendable bathythermograph (XBT)",
                          "ctd": "conductivity-temperature-depth (CTD)",
                          "mbt": "mechanical bathythermograph (MBT)",
-                         "multiple": "SST multi-sensor L3 (ODYSSEA)",
+                         "multiple": "Multi-sensor SST",
                          "avhrr": "Advanced Very-High Resolution Radiometer",
                          "viirs": "Visible Infrared Imaging Radiometer Suite",
                          "amsr2": "Advanced Microwave Scanning Radiometer 2",
@@ -309,41 +300,25 @@ class SOCADiagsFit2ObsFig(object):
                                              soca_it=self.soca_it)
     
     def config_figure_params(self, days_to_smooth=1.):
-        """Apply the style sheets and set the colors, the smoothing window and the time grid.
+        """Apply the figure style and set the colors, the smoothing window and the time grid.
 
-        If config_path and config_file are set, every style sheet in config_file is applied.
-        Sets default_plot_color and fill_color for the dark or light theme (self.dark_theme)
-        and replaces experiment colors: with the dark theme 'black' becomes '#CFB87C', and
-        '#003087' and the 'GDAS' entry become 'white'; with the light theme '#CFB87C' becomes
-        'black'. window_size is days_to_smooth days, min_periods is the rounded number of DA
+        Applies figure_style.use_style (with the dark theme if self.dark_theme), replaces the
+        experiment colors that are too dark for the dark theme
+        (plot_config.use_dark_theme_colors) and sets default_plot_color (zero lines) and fill_color. window_size is days_to_smooth days, min_periods is the rounded number of DA
         cycles in that window, and time_domain is a NaN series every self.da_cycle hours from
         config_dict['start_date'] to config_dict['stop_date']. self.dark_theme and
         self.da_cycle must already be set (build_timeseries() sets them).
         """
-        if self.config_dict['config_path'] and self.config_dict['config_file']:
-            for style_file in self.config_dict['config_file']:
-                style_file_path = os.path.join(self.config_dict['config_path'],
-                                               style_file)
-                plt.style.use(style_file_path)
-        
+        figure_style.use_style(dark=self.dark_theme)
         if self.dark_theme:
-            self.default_plot_color = '#CFB87C'
-            self.fill_color = '#565A5C'
-            if 'GDAS' in self.config_dict['experiment_plot_dict'].keys():
-                self.config_dict['experiment_plot_dict']['GDAS']['color'] = 'white'
-
-            for expt_name in self.config_dict['experiment_plot_dict'].keys():
-                if self.config_dict['experiment_plot_dict'][expt_name]['color'] == 'black':
-                    self.config_dict['experiment_plot_dict'][expt_name]['color'] = self.default_plot_color
-                elif self.config_dict['experiment_plot_dict'][expt_name]['color'] == '#003087':
-                    self.config_dict['experiment_plot_dict'][expt_name]['color'] = 'white'
+            plot_config.use_dark_theme_colors(self.config_dict)
+            self.default_plot_color = figure_style.TEXT
+            self.fill_color = figure_style.LAND
         else:
-            self.default_plot_color = 'black'
-            self.fill_color = '#A2A4A3'
-            for expt_name in self.config_dict['experiment_plot_dict'].keys():
-                if self.config_dict['experiment_plot_dict'][expt_name]['color'] == '#CFB87C':
-                    self.config_dict['experiment_plot_dict'][expt_name]['color'] = self.default_plot_color
-        
+            self.default_plot_color = figure_style.CU['black']
+            self.fill_color = figure_style.CU['light_gray']
+        self.days_to_smooth = days_to_smooth
+
         self.window_size = pd.Timedelta(hours=HOURS_PER_DAY * days_to_smooth)
         self.min_periods = int(
             np.around(days_to_smooth * (HOURS_PER_DAY / self.da_cycle))
@@ -388,13 +363,16 @@ class SOCADiagsFit2ObsFig(object):
         (SCORE_POSTGRESQL_DB_NAME) and, if set, the creation time of the last
         SOCADiagsTimeSeries.
 
-        Figures are shown if interactive_figure is True; otherwise they are saved at 300 dpi
-        in the output directory as gdas_ocean_{variable}_omb.png (_oma.png for O-A) for the
-        'global' region, or as gdas_{region}_{variable}_omb.png (_oma.png) for other regions.
+        Figures are drawn at the AMS full-page width (figure_style), ROW_HEIGHT inches per
+        row, with panel labels. They are shown if interactive_figure is True; otherwise
+        figure_style.save_figure writes them to the output directory as
+        gdas_ocean_{variable}_omb.png (_oma.png for O-A) for the 'global' region, or as
+        gdas_{region}_{variable}_omb.png (_oma.png) for other regions, at 600 ppi, with a
+        PDF and the caption (.txt, describe()) beside them.
 
         Parameters:
             interactive_figure: show the figures instead of saving them.
-            ncols: number of subplot columns (4.5 in wide each); columns 0-2 are filled.
+            ncols: number of subplot columns; columns 0-2 are filled.
             da_cycle: DA cycle in hours, the spacing of the time grid.
             days_to_smooth: width in days of the centered rolling-mean window.
             dark_theme: use the dark theme colors and grid lines.
@@ -403,10 +381,9 @@ class SOCADiagsFit2ObsFig(object):
         self.dark_theme = dark_theme
         self.da_cycle = da_cycle
         self.config_figure_params(days_to_smooth=days_to_smooth)
-        figsize_width = 4.5 * ncols
         
         output_dir = self.config_dict['output_path']
-        locator = mdates.AutoDateLocator(minticks=8, maxticks=10)
+        locator = mdates.AutoDateLocator(minticks=3, maxticks=6)
         formatter = mdates.ConciseDateFormatter(locator)
         
         month_locator = mdates.MonthLocator(interval=3)
@@ -466,95 +443,112 @@ class SOCADiagsFit2ObsFig(object):
                         row_list.append((sensor, sat_short_name, level, self.experiment_timeseries_dict))
             
             axes_row = 0
-            figsize_length = 4.53 * len(row_list)
-            
-            # instantiate figure here    
-            self.fig, self.axes = plt.subplots(len(row_list), ncols, sharex=True,sharey=False,
-                                     squeeze=False,
-                                     figsize=(figsize_width, figsize_length))
-                                     
+            self.plotted_experiments = []
+            self.fig, self.axes = figure_style.subplots(
+                len(row_list), ncols, height=ROW_HEIGHT * len(row_list) + TITLE_HEIGHT,
+                dark=self.dark_theme, sharex=True, sharey=False, squeeze=False)
+            column_width = self.fig.get_size_inches()[0] / ncols
+
             for sensor, sat_short_name, level, experiment_timeseries_dict in row_list:
                     self.experiment_timeseries_dict = experiment_timeseries_dict
                     sat_level = ' '.join(str(x) for x in (satellite_names.get_longname(sat_short_name), level) if pd.notna(x) and x != 'unknown')
-                    row_title = f'{self.friendly_names_dict[sensor]}\n{sat_level}'
-                    
-                    self.db_name = os.getenv('SCORE_POSTGRESQL_DB_NAME')        
-                    
-                    # subplot titles
-                    self.axes[axes_row, 0].set_title(f'Bias: {row_title}')
-                    self.axes[axes_row, 1].set_title(f'RMSE: {row_title}')
-                    self.axes[axes_row, 2].set_title(f'N obs: {row_title}')
-        
-                    # vertical axes labels
-                    units = self.config_dict['units'][variable]
-                    self.axes[axes_row, 0].set_ylabel(f'{variable} mean error ({units})')
-                    self.axes[axes_row, 1].set_ylabel(f'{variable} RMS error ({units})')
-                    self.axes[axes_row, 2].set_ylabel('Number of obs used')
+                    sensor_name = self.friendly_names_dict[sensor]
 
-                    if self.dark_theme:
-                        self.axes[axes_row, 0].axhline(color='#A2A4A3', lw=0.5)
-                    else:
-                        self.axes[axes_row, 0].axhline(color='black', lw=0.5)
+                    self.db_name = os.getenv('SCORE_POSTGRESQL_DB_NAME')
+
+                    # subplot titles: statistic and sensor (wrapped to the column), then
+                    # satellite and level
+                    for col_idx, stat in enumerate(('Bias', 'RMSE', 'N obs')):
+                        self.axes[axes_row, col_idx].set_title(
+                            f"{figure_style.wrap(f'{stat}: {sensor_name}', column_width)}"
+                            f"\n{sat_level}")
+
+                    # vertical axes labels
+                    units = figure_style.units(self.config_dict['units'][variable])
+                    self.axes[axes_row, 0].set_ylabel(f'Mean error ({units})')
+                    self.axes[axes_row, 1].set_ylabel(f'RMS error ({units})')
+                    self.axes[axes_row, 2].set_ylabel('Observations used')
+
+                    self.axes[axes_row, 0].axhline(color=self.default_plot_color, lw=0.5)
 
                     # Set ticks on both left and right vertical axes
                     self.axes[axes_row, 0].tick_params(axis='y', which='both', left=True, right=True)
                     self.axes[axes_row, 1].tick_params(axis='y', which='both', left=True, right=True)
                     self.axes[axes_row, 2].tick_params(axis='y', which='both', left=True, right=True)
-        
+
                     self.axes[axes_row, 0].tick_params(axis='x', which='both', top=True, bottom=True,
                                              labelbottom=True)
                     self.axes[axes_row, 1].tick_params(axis='x', which='both', top=True, bottom=True,
                                              labelbottom=True)
                     self.axes[axes_row, 2].tick_params(axis='x', which='both', top=True, bottom=True,
                                              labelbottom=True)
-                    
+
                     self.plot_data(axes_row, variable, sensor, f'{sat_short_name}_{level}')
-                    
+
                     for col_idx in range(ncols):
                         if self.dark_theme:
                             self.axes[axes_row, col_idx].grid(True)
                         self.axes[axes_row, col_idx].xaxis.set_major_locator(locator)
                         self.axes[axes_row, col_idx].xaxis.set_major_formatter(formatter)
                         self.axes[axes_row, col_idx].xaxis.set_minor_locator(month_locator)
-                    
+
                     axes_row += 1
-            
-            if self.soca_it == 1:
-                title_str0 = f"GDAS {self.region} background fit to observations (O-B) [metrics downloaded from {self.db_name}"
-            elif self.soca_it >= 2:
-                title_str0 = f"GDAS {self.region} analysis fit to observations (O-A) [metrics downloaded from {self.db_name}"
-            
-            if experiment_timeseries_datetime_init:
-                init_ctime = experiment_timeseries_datetime_init.ctime()
-                title_str1 = f" {init_ctime}]"
-            else:
-                title_str1 = "]"
-            
-            self.fig.suptitle(f"{title_str0}{title_str1}")
-            plt.tight_layout()
-            plt.subplots_adjust(top = 1. - 1.2 / figsize_length)
+
+            downloaded = (experiment_timeseries_datetime_init.ctime()
+                          if experiment_timeseries_datetime_init else None)
+            title = (f"GDAS {self.region} {variable} {self.fit_name()} "
+                     f"[metrics downloaded{f' {downloaded}' if downloaded else ''}]")
+            self.fig.suptitle(figure_style.wrap(title, self.fig.get_size_inches()[0]))
+            figure_style.label_panels(self.axes, inside=True)
 
             if self.region=='global':
                 if self.soca_it ==1:
                     fig_title=f'gdas_ocean_{variable}_omb.png'
                 elif self.soca_it >=2:
                     fig_title=f'gdas_ocean_{variable}_oma.png'
-                    
+
             else:
                 if self.soca_it ==1:
                     fig_title=f'gdas_{self.region}_{variable}_omb.png'
                 elif self.soca_it >=2:
                     fig_title=f'gdas_{self.region}_{variable}_oma.png'
-            
+
             if interactive_figure:
                 plt.show()
             else:
-                plt.savefig(os.path.join(output_dir, fig_title), dpi=300)
-            plt.close()
+                figure_style.save_figure(self.fig, os.path.join(output_dir, fig_title),
+                                         self.describe(variable, downloaded),
+                                         allow_title=True, statistics=True)
+            plt.close(self.fig)
+
+    def fit_name(self):
+        """'background fit to observations (O-B)', or the analysis fit (O-A) for soca_it >= 2."""
+        if self.soca_it >= 2:
+            return 'analysis fit to observations (O-A)'
+        return 'background fit to observations (O-B)'
+
+    def describe(self, variable, downloaded=None):
+        """Caption of the figure of ``variable``: what it shows, the statistics and the data."""
+        state = 'analysis' if self.soca_it >= 2 else 'background'
+        names = ', '.join(self.friendly_names_dict[e] for e in self.plotted_experiments) or 'none'
+        start, stop = self.config_dict['start_date'][:10], self.config_dict['stop_date'][:10]
+        return figure_style.Caption(
+            summary=(f"GDAS {self.region} {state} fit to {variable} observations, {start} to "
+                     f"{stop}: bias (observation minus {state}; left), RMS error (center) and "
+                     "number of observations used (right) of each experiment, one row per "
+                     "sensor, satellite and level."),
+            details=("Shading around the bias is plus or minus one standard error (the standard "
+                     "deviation divided by the square root of the number of observations) of "
+                     "each cycle."),
+            statistics=(f"{figure_style.running_mean_text(self.days_to_smooth, self.da_cycle, self.min_periods)} "
+                        f"Statistics are averaged, and counts summed, on the {self.da_cycle:g}-hourly "
+                        "data assimilation cycle grid; no significance tests."),
+            data=(f"Experiments: {names}. Metrics from score-db"
+                  f"{f', downloaded {downloaded}' if downloaded else ''}."))
     
     def plot_data(self, axes_row, variable, sensor, sat_level,
                      alpha_foreground=0.9,
-                     alpha_background=0.5,):    
+                     alpha_background=0.3,):    
         """Plot the bias, RMSE and N obs time series of all experiments on one figure row.
 
         Uses the statistics in self.experiment_timeseries_dict whose keys are
@@ -621,6 +615,8 @@ class SOCADiagsFit2ObsFig(object):
                         yerr_bot = bias_timeseries - standard_errs
                         yerr_top = bias_timeseries + standard_errs
                         
+                        if experiment not in self.plotted_experiments:
+                            self.plotted_experiments.append(experiment)
                         self.axes[axes_row, 0].fill_between(
                             yerr_bot.index,
                             yerr_top.values,
@@ -648,7 +644,7 @@ class SOCADiagsFit2ObsFig(object):
                             zorder=3
                         )
 
-                        self.axes[axes_row,0].legend(loc='upper right')
+                        self.axes[axes_row,0].legend(loc='best')
                 
                     elif stat_label == f'rms_{variable}_{sat_level}_{self.group}' and value_dict.get(sensor):
                         # RMS error plot
