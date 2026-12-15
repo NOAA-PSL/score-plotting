@@ -5,8 +5,8 @@ Collection of methods to facilitate handling of score db requests
 
 Figures of the global increments follow figure_style: they are drawn at the AMS
 full-page width (--dark_theme: the dark theme) and saved with
-figure_style.save_figure, which writes the PNG (600 ppi), a PDF and the
-caption (.txt) side by side.
+figure_style.save_figure, which writes the PNG (600 ppi) and the caption
+(.txt) side by side.
 """
 import os
 import pathlib
@@ -347,7 +347,7 @@ def build_fig_dest(work_dir, fig_base_fn, stat, metric, date_range,
 
 def save_figure(fig, dest_full_path, caption):
     """Check and save ``fig`` with its caption (figure_style.save_figure, title kept):
-    the PNG at dest_full_path (600 ppi), a PDF and the caption (.txt) beside it."""
+    the PNG at dest_full_path (600 ppi) and the caption (.txt) beside it."""
     print(f'saving figure to {dest_full_path}')
     figure_style.save_figure(fig, dest_full_path, caption, allow_title=True, statistics=True)
 
@@ -381,7 +381,7 @@ def plot_increments(experiments, stat, metric, metrics_df, work_dir, fig_base_fn
     DARK_THEME_COLORS), as are other hours; the command line (parse_arguments)
     also sets the dark theme and the DA cycle.
     It is saved as <work_dir>/<experiment>/<fig_base_fn>_<stat>_<metric>.png with
-    a PDF and its caption (describe).
+    its caption (describe).
     """
     args = parse_arguments()
     

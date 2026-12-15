@@ -10,8 +10,8 @@ number-of-observations-assimilated time series with one row per observation
 instrument. With pressure bins, each variable and observation type gets a
 time-pressure figure and a seasonal profile figure. Figures are drawn at the
 AMS full-page width in the publication style (figure_style) and saved by
-figure_style.save_figure as 600 ppi PNG files, each with a PDF and a caption
-(.txt) beside it, in the output path given on the command line (or shown with
+figure_style.save_figure as 600 ppi PNG files, each with a caption (.txt)
+beside it, in the output path given on the command line (or shown with
 --interactive); prun() splits the work over MPI ranks.
 """
 
@@ -38,8 +38,7 @@ HOURS_PER_DAY = 24. # hours
 P_TEST_LEVEL = 0.01
 # Figure heights (in) at the AMS full-page width (figure_style.WIDTHS['ams']['full'])
 ROW_HEIGHT = 1.75  # line figures: one row of bias, RMS and count panels
-TITLE_HEIGHT = 0.75  # line figures: the figure title and the legend below the panels
-LEGEND_COLUMNS = 5  # line figures: legend entries per line
+TITLE_HEIGHT = 0.5  # line figures: the figure title
 PRESSURE_ROW_HEIGHT = 1.15  # time-pressure figures: one panel, its label and its colorbar
 PRESSURE_TITLE_HEIGHT = 0.6  # time-pressure figures: the three-line figure title
 SEASON_ROW_HEIGHT = 1.9  # seasonal figures: one season of profile panels
@@ -673,22 +672,21 @@ class GSIConvFit2ObsFig(object):
                 
     def finalize_fig(self, variable, sensor, data_frame_to_show, experiment_timeseries_datetime_init=False, output_dir=None,
                      do_seasons=False):
-        """Add the figure title and panel labels, then show or save the current figure and close it.
+        """Add the figure title, then show or save the current figure and close it.
 
         The title, wrapped to the figure width, gives the departure type (Ob - Bg
         for GSI stage 1, Ob - Anal for stage >= 2), the metric long name, the
         download time (download_time() of experiment_timeseries_datetime_init)
         and, for pressure-bin figures, the instrument and observation platform
         and the configured window and the data actually plotted (coverage()).
-        Line figures get one legend of all experiments below the panels. The
-        visible panels are labeled (a), (b), ... in
-        reading order. If self.interactive_figure is True, plt.show() is
+        Panels have no letters (web monitoring figures). If
+        self.interactive_figure is True, plt.show() is
         called; otherwise figure_style.save_figure checks the figure and saves it
         at 600 ppi as
         output_dir/gdas_gsi_conv_asm_{variable}_omb.png (_oma.png for stage >= 2),
         prefixed with 'type_{self.sensor_id}_' for pressure-bin figures and then
-        with 'seasonal_' for seasonal figures, with a PDF and the caption (.txt,
-        describe()) beside it.
+        with 'seasonal_' for seasonal figures, with the caption (.txt, describe())
+        beside it.
 
         Parameters:
             variable: fit variable (file name).
@@ -723,20 +721,8 @@ class GSIConvFit2ObsFig(object):
                            f"{long_name}"]
             if downloaded:
                 title_lines.append(f"metrics downloaded {downloaded}")
-            # one legend for all rows, below the panels (constrained layout cannot stack a
-            # legend above the panels under the figure title)
-            handles = dict()
-            for ax in self.axes.flat:
-                for line in ax.get_lines():
-                    handles.setdefault(line.get_label(), line)
-            labels = [self.friendly_names_dict[e] for e in self.plotted_experiments
-                      if self.friendly_names_dict[e] in handles]
-            if labels:
-                self.fig.legend([handles[label] for label in labels], labels,
-                                loc='outside lower center', ncols=min(len(labels), LEGEND_COLUMNS))
             
         self.fig.suptitle(figure_style.wrap('\n'.join(title_lines), self.fig.get_size_inches()[0]))
-        figure_style.label_panels([ax for ax in self.axes.flat if ax.get_visible()], inside=True)
         
         if self.interactive_figure:
             plt.show()
@@ -817,7 +803,8 @@ class GSIConvFit2ObsFig(object):
                          "each experiment, one row per observation type: "
                          f"{', '.join(self.observation_types)}."),
                 details=("The experiments are overlaid in each panel, in the colors and line "
-                         "widths of the legend below the panels; a horizontal line marks zero bias. "
+                         "widths of the legend in the left panel of each row; a horizontal line "
+                         "marks zero bias. "
                          "All lines are statistics of assimilated (used) observations; the figure "
                          "shows no unused observations."),
                 statistics=(f"{figure_style.running_mean_text(self.days_to_smooth, self.da_cycle, self.min_periods)} "
@@ -880,16 +867,11 @@ class GSIConvFit2ObsFig(object):
                             f"standard deviations are across years.{test}"),
                 data=data)
 
-        rows = len(self.axes)
-        letters = figure_style.panel_letters(rows)
-        group = rows // 3
+        group = len(self.axes) // 3
         panels = (f"{names[0]}, {names[1]} and the difference {difference}" if difference
                   else names[0])
-        blocks = '; '.join(
-            f"{statistic} ({letters[i * group]})" if group == 1 else
-            f"{statistic} ({letters[i * group]})-({letters[(i + 1) * group - 1]})"
-            for i, statistic in enumerate(('number of observations assimilated',
-                                           f'RMS of {short}', f'bias (mean {short})')))
+        blocks = (f"the number of observations assimilated, the RMS of {short} and the bias "
+                  f"(mean {short}), {group} panel{'s' if group > 1 else ''} each")
         return figure_style.Caption(
             summary=(f"{fit}, {observations}, window {start} to {stop}: time-pressure sections "
                      f"of the number of observations assimilated, the RMS of {short} and the "
@@ -1144,7 +1126,8 @@ class GSIConvFit2ObsFig(object):
                 self.axes[season_row_map[season], -1].tick_params(
                     axis='y', which='both', left=True, right=True, labelright=True)
                 if season_row_map[season] == 0:
-                    self.axes[0, 0].legend(loc='best')
+                    # framed: the data may lie under the legend
+                    self.axes[0, 0].legend(loc='best', frameon=True)
                     
             if self.dark_theme:
                 self.axes[season_row_map[season], axes_col].grid(True)
@@ -1371,6 +1354,9 @@ class GSIConvFit2ObsFig(object):
                             label=self.friendly_names_dict[experiment],
                             zorder=3
                         )
+
+                        # framed: the data may lie under the legend
+                        self.axes[axes_row, 0].legend(loc='best', frameon=True)
                 
                 elif metric.split('_')[0] == 'rms' and sensor in timeseries_data.timestamp_dict[metric].keys() and len(timestamp_arr) > 0:
                     # RMS error plot

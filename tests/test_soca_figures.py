@@ -78,6 +78,7 @@ def figures(monkeypatch):
                 title=' '.join(ax_bias.get_title().split()),
                 sat_level=ax_bias.get_title().split('\n')[-1],
                 experiments=[t.get_text() for t in legend.get_texts()] if legend else [],
+                texts=[t.get_text() for ax in fig.axes[3 * r:3 * r + 3] for t in ax.texts],
                 bias_means=[float(np.nanmean(line.get_ydata())) for line in lines
                             if line.get_label() in labels],
                 max_bias=max([np.nanmax(np.abs(line.get_ydata())) for line in lines
@@ -112,6 +113,7 @@ def test_one_row_per_sensor_satellite_and_level(db, figures):
     assert sorted(rows[0]['experiments']) == sorted(
         ['Replay', 'scout-2', 'weakly coupled 1979stream (3DVar)'])
     assert [len(r['experiments']) for r in rows[1:]] == [1, 1, 1, 1, 1]
+    assert [r['texts'] for r in rows] == [[]] * 6  # no panel letters on web figures
 
 
 def test_stale_duplicates_and_noqc_records_are_not_plotted(db, figures):

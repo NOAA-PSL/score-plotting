@@ -145,10 +145,13 @@ def test_line_figure_keeps_the_experiment_line_styles_at_full_width(db, figures,
 
     figure = figures['gdas_gsi_conv_asm_fit_psfc_data_omb.png']
     assert figure['size'][0] == pytest.approx(6.5) and figure['inside'] and figure['title_clear']
-    assert figure['labels'] == [f'({letter})' for letter in 'abcdef']
+    assert figure['labels'] == []  # no panel letters on web figures
     fig = figure['fig']
     assert [ax.get_ylabel() for ax in fig.axes[:3]] == ['Bias (mb)', 'RMS (mb)', 'Obs assimilated']
-    assert [t.get_text() for t in fig.legends[0].get_texts()] == ['scout-2', 'CFSR']
+    # the experiment legend in the left panel of every row, none below the panels
+    assert fig.legends == []
+    assert [[t.get_text() for t in ax.get_legend().get_texts()] if ax.get_legend() else None
+            for ax in fig.axes] == [['scout-2', 'CFSR'], None, None] * 2
     # the experiments' line styles: running means 4 * 'lw' wide, cycle values 0.5 pt
     styles = conv.config()[0]['experiment_plot_dict']
     lines = {(line.get_label() if line.get_alpha() == 1 else 'cycle', line.get_linewidth(),
@@ -170,13 +173,14 @@ def test_line_figure_keeps_the_experiment_line_styles_at_full_width(db, figures,
     assert 'rawinsonde (ADPUPA), synop (ADPSFC)' in caption
     assert 'centered 8-day running means of the 6-hourly values' in caption
     assert 'assimilated (used) observations' in caption
+    assert 'the legend in the left panel of each row' in caption
     assert 'Experiments: scout-2, CFSR. Metrics from score-db, downloaded' in caption
     assert DB_NAME not in caption
     assert (figure['facecolor'] == conv.figure_style.BACKGROUND.lower()) == (theme == 'dark')
     assert (tmp_path / 'gdas_gsi_conv_asm_fit_psfc_data_omb.txt').read_text().strip() == caption
 
 
-def test_pressure_bin_figures_label_panels_differences_and_data(db, figures, monkeypatch,
+def test_pressure_bin_figures_label_differences_and_data(db, figures, monkeypatch,
                                                                tmp_path):
     monkeypatch.setattr(sys, 'argv', [*sys.argv, '--da_cycle', '24'])
     db.add(SCOUT, 'fit_t_data', 120, 'rawinsonde', 'ADPUPA',
@@ -188,7 +192,7 @@ def test_pressure_bin_figures_label_panels_differences_and_data(db, figures, mon
 
     figure = figures['type_120_gdas_gsi_conv_asm_fit_t_data_omb.png']
     assert figure['size'][0] == pytest.approx(6.5) and figure['inside'] and figure['title_clear']
-    assert figure['labels'] == [f'({letter})' for letter in 'abcdefghi']
+    assert figure['labels'] == []
     assert figure['panel_titles'] == ['scout-2', 'CFSR', 'scout-2 \N{MINUS SIGN} CFSR'] * 3
     assert [c[0] for c in figure['colorbars']] == ['n obs'] * 3 + ['RMSD (K)'] * 3 + [
         'bias (K)'] * 3
@@ -203,7 +207,9 @@ def test_pressure_bin_figures_label_panels_differences_and_data(db, figures, mon
     coverage = 'window 2018-12-01 to 2023-11-30; data 2018-12-03 00 UTC to 2023-11-28 00 UTC'
     assert coverage in figure['title'] and DB_NAME not in figure['title']
     caption = figure['caption']
-    assert 'scout-2, CFSR and the difference scout-2 minus CFSR' in caption
+    assert ('Panels, top to bottom: the number of observations assimilated, the RMS of O-B and '
+            'the bias (mean O-B), 3 panels each; in each group, scout-2, CFSR and the difference '
+            'scout-2 minus CFSR') in caption
     assert 'centered 8-day running means of the 24-hourly values' in caption
     assert 'observation type 120 (rawinsonde, ADPUPA)' in caption
     common = len(pd.date_range('2018-12-03', '2023-11-28', freq='D'))
@@ -214,7 +220,7 @@ def test_pressure_bin_figures_label_panels_differences_and_data(db, figures, mon
     seasonal = figures['seasonal_type_120_gdas_gsi_conv_asm_fit_t_data_omb.png']
     assert seasonal['size'][0] == pytest.approx(6.5) and seasonal['inside']
     assert seasonal['title_clear']
-    assert seasonal['labels'] == [f'({letter})' for letter in 'abcdefghijkl']
+    assert seasonal['labels'] == []
     assert coverage in seasonal['title']
     assert '...' in seasonal['hatches'] and 'x*' not in seasonal['hatches']
     # mean profiles in each experiment's 'ls2' style, 1 pt

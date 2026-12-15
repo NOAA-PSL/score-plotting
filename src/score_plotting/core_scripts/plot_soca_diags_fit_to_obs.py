@@ -364,11 +364,12 @@ class SOCADiagsFit2ObsFig(object):
         SOCADiagsTimeSeries.
 
         Figures are drawn at the AMS full-page width (figure_style), ROW_HEIGHT inches per
-        row, with panel labels. They are shown if interactive_figure is True; otherwise
+        row, with the experiment legend in the left panel of each row and no panel letters.
+        They are shown if interactive_figure is True; otherwise
         figure_style.save_figure writes them to the output directory as
         gdas_ocean_{variable}_omb.png (_oma.png for O-A) for the 'global' region, or as
-        gdas_{region}_{variable}_omb.png (_oma.png) for other regions, at 600 ppi, with a
-        PDF and the caption (.txt, describe()) beside them.
+        gdas_{region}_{variable}_omb.png (_oma.png) for other regions, at 600 ppi, with
+        the caption (.txt, describe()) beside them.
 
         Parameters:
             interactive_figure: show the figures instead of saving them.
@@ -499,7 +500,6 @@ class SOCADiagsFit2ObsFig(object):
             title = (f"GDAS {self.region} {variable} {self.fit_name()} "
                      f"[metrics downloaded{f' {downloaded}' if downloaded else ''}]")
             self.fig.suptitle(figure_style.wrap(title, self.fig.get_size_inches()[0]))
-            figure_style.label_panels(self.axes, inside=True)
 
             if self.region=='global':
                 if self.soca_it ==1:
@@ -644,7 +644,8 @@ class SOCADiagsFit2ObsFig(object):
                             zorder=3
                         )
 
-                        self.axes[axes_row,0].legend(loc='best')
+                        # framed: the data may lie under the legend
+                        self.axes[axes_row,0].legend(loc='best', frameon=True)
                 
                     elif stat_label == f'rms_{variable}_{sat_level}_{self.group}' and value_dict.get(sensor):
                         # RMS error plot

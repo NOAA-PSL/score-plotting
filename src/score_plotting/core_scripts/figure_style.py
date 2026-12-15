@@ -12,7 +12,9 @@ Boulder branding, then CIRES branding.
 
 * Figures are drawn at a journal width (WIDTHS) with the style sheets
   (use_style, subplots): 8 pt text, 7 pt legends, lines at least 0.25 pt.
-  Multi-panel monitoring figures use the AMS full-page width and grow downward.
+  Multi-panel monitoring figures use the AMS full-page width and grow downward;
+  on the web they have no panel letters (label_panels is for publications) and
+  repeat the experiment legend in the left panel of each row.
 * Series take the style's six line colors, each with its own dash pattern
   (line_style). CU Gold fails contrast on white, so it only fills there.
 * Colormaps are colorCET (Kovesi 2015) whose lightness follows the data:

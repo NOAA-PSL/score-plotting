@@ -351,10 +351,11 @@ class GSIRadianceFit2ObsFig(object):
         and 'lw' wide where its use flag is below 1 (monitored, not assimilated).
 
         Figures are drawn at the AMS full-page width (figure_style), ROW_HEIGHT inches per
-        row, with panel labels. They are shown if interactive is True; otherwise
+        row, with the experiment legend in the left panel of each row and no panel letters.
+        They are shown if interactive is True; otherwise
         figure_style.save_figure writes them to {output_path}/{sensor}/ as
-        gsi_radiance_{sensor}_ch{channel}_omb.png (_oma.png for O-A) at 600 ppi, with a
-        PDF and the caption (.txt, describe()) beside them.
+        gsi_radiance_{sensor}_ch{channel}_omb.png (_oma.png for O-A) at 600 ppi, with
+        the caption (.txt, describe()) beside them.
         """
         
         sensor_longname = self.sensor_longnames[sensor]
@@ -547,7 +548,8 @@ class GSIRadianceFit2ObsFig(object):
                                         zorder=3
                                     )
 
-                                    axes[row,0].legend(loc='best')
+                                    # framed: the data may lie under the legend
+                                    axes[row,0].legend(loc='best', frameon=True)
                             
                                 elif stat_label == f'sqrt_bias_GSIstage_{self.gsi_it}' and sat_sensor in timeseries_data.timestamp_dict[stat_label].keys():
                                     """RMS error plot
@@ -644,7 +646,8 @@ class GSIRadianceFit2ObsFig(object):
                                     )
                                     
                                     if self.rmse_legend:
-                                        axes[row,1].legend(loc='best')
+                                        # framed: the data may lie under the legend
+                                        axes[row,1].legend(loc='best', frameon=True)
                             
                                 elif stat_label == f'nobs_used_GSIstage_{self.gsi_it}' and sat_sensor in timeseries_data.timestamp_dict[stat_label].keys():
                                     """ nobs tossed and rejection ratio plot
@@ -835,7 +838,6 @@ class GSIRadianceFit2ObsFig(object):
                          f"temperature [metrics downloaded"
                          f"{f' {downloaded}' if downloaded else ''}]")
                 fig.suptitle(figure_style.wrap(title, fig.get_size_inches()[0]))
-                figure_style.label_panels(axes, inside=True)
                 if interactive:
                     plt.show()
                 else:
