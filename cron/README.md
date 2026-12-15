@@ -32,11 +32,8 @@ cd /media/darr/src/score-plot && SCORE_PLOTTING_RESULTS=/media/darr/results cron
 ```
 
 The check's log (`check_deployment*.log` in `$SCORE_PLOTTING_RESULTS/logs/batch`)
-ends with `CHECK PASSED`. It also connects to the score-db database (read-only)
-and says where score-db's settings (`SCORE_POSTGRESQL_DB_*`) came from: the
-environment, or else a `.env` file in or above the installed `score_db`
-package. Settings kept only in `~/.bash_profile` are lost in a rebuild. On the
-on-prem server, update the cluster's address in the pull scripts if it changed.
+ends with `CHECK PASSED`. On the on-prem server, update the cluster's address
+in the pull scripts if it changed.
 
 ## Beta test run (side by side with production)
 For a second checkout, e.g. `/media/darr/src/score-plot-beta` on a release
