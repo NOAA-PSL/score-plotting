@@ -7,7 +7,7 @@ Collection of methods to facilitate handling of score db requests
 The pressure profiles of the innovation statistics follow figure_style: they
 are drawn at the AMS double-column width, each experiment as before in its
 graph_color, solid and 1.5 pt wide, and saved with figure_style.save_figure,
-which writes the PNG (600 ppi), a PDF and the caption (.txt) side by side.
+which writes the PNG (600 ppi) and the caption (.txt) side by side.
 
 """
 from collections import namedtuple
@@ -225,7 +225,7 @@ def build_fig_dest(
 
 def save_figure(fig, dest_full_path, caption):
     """Check and save ``fig`` with its caption (figure_style.save_figure, title kept):
-    the PNG at dest_full_path (600 ppi), a PDF and the caption (.txt) beside it."""
+    the PNG at dest_full_path (600 ppi) and the caption (.txt) beside it."""
     print(f'saving figure to {dest_full_path}')
     figure_style.save_figure(fig, dest_full_path, caption, allow_title=True, statistics=True)
 
@@ -260,7 +260,7 @@ def plot_innov_stats(
     metrics_df's values at each elevation, each experiment in its graph_color,
     solid and 1.5 pt wide (SERIES_STYLE), labeled with its graph_label. Saved as
     <work_dir>/<fig_base_fn>__<metric>_<stat>_<region>__<start>_to_<end>.png with
-    a PDF and its caption (describe).
+    its caption (describe).
     """
 
     if not isinstance(metrics_df, DataFrame):

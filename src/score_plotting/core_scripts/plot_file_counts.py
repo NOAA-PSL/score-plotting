@@ -8,8 +8,8 @@ Collection of methods to facilitate handling of score db requests
 
 Figures of the number of files per cycle follow figure_style: they are drawn at
 the AMS full-page width (--dark_theme: the dark theme) and saved with
-figure_style.save_figure, which writes the PNG (600 ppi), a PDF and the
-caption (.txt) side by side.
+figure_style.save_figure, which writes the PNG (600 ppi) and the caption
+(.txt) side by side.
 """
 
 import os
@@ -302,7 +302,7 @@ def build_fig_dest(work_dir, fig_base_fn, metric, date_range,
 
 def save_figure(fig, dest_full_path, caption):
     """Check and save ``fig`` with its caption (figure_style.save_figure, title kept):
-    the PNG at dest_full_path (600 ppi), a PDF and the caption (.txt) beside it."""
+    the PNG at dest_full_path (600 ppi) and the caption (.txt) beside it."""
     print(f'saving figure to {dest_full_path}')
     figure_style.save_figure(fig, dest_full_path, caption, allow_title=True)
 
@@ -327,8 +327,8 @@ def plot_file_counts(experiments, metric, metrics_df, work_dir, fig_base_fn,
     DARK_CYCLE_COLORS) over a gray fill; other hours take the experiment's
     graph_color (dark theme: DARK_THEME_COLORS). The command line
     (parse_arguments) sets the dark theme and the DA cycle.
-    It is saved as <work_dir>/<experiment>/<fig_base_fn>_<metric>.png with a PDF
-    and its caption (describe). Counts below the expected number of files of
+    It is saved as <work_dir>/<experiment>/<fig_base_fn>_<metric>.png with
+    its caption (describe). Counts below the expected number of files of
     their cycle hour are appended to File_count_unexpected.txt in work_dir.
     """
     args = parse_arguments()

@@ -44,7 +44,7 @@ Alternatively, run `bin/export_mplstyle --dest path/to/other/repo/styles` to cop
 These rules can't be set in a style sheet. `src/coupled_reanalysis_saf_s2s/figures.py` checks or does most of them for this project.
 
 - Don't put titles or figure numbers inside figures; they go in the caption (AGU).
-- Label panels (a), (b), … in lowercase (AGU).
+- Label panels (a), (b), … in lowercase (AGU). Web monitoring figures leave the letters out.
 - Use equal-area map projections, draw labeled latitude and longitude gridlines, and add a scale bar; state in the caption how far the scale departs from the bar away from the projection center (AGU).
 - Draw surface elevation contours from ETOPO 2022 (NOAA NCEI, doi:10.25921/fd45-gt74) as the map background instead of stock coastlines, and cite ETOPO 2022 in the caption. Until ETOPO 2022 can be downloaded, a Natural Earth land and coastline background is allowed if the caption labels it as preliminary (`figures.add_map_background`).
 - Use colorCET colour maps ([colorcet.com](https://colorcet.com), `colorcet`; Kovesi 2015): sequential Gouldian (`CET_L20`), diverging blue-white-yellow for color-vision deficiencies (`CET_CBD1`).

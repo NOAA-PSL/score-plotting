@@ -105,7 +105,7 @@ def run(monkeypatch, output, *options, experiments=(SCOUT, CFSR)):
                   start_date=START, stop_date=STOP)
 
 
-def test_figure_is_saved_at_the_ams_width_with_titles_panel_labels_and_caption(
+def test_figure_is_saved_at_the_ams_width_with_titles_and_caption_but_no_panel_letters(
         db, figures, monkeypatch, tmp_path):
     db.add(SCOUT, 'amsua', 'n15', 0.1)
     db.add(SCOUT, 'amsua', 'metop-b', -0.1)
@@ -118,7 +118,7 @@ def test_figure_is_saved_at_the_ams_width_with_titles_panel_labels_and_caption(
     assert figure['suptitle'].startswith('GSI radiance data anal fit to obs (Ob - Bg), '
                                          'brightness temperature [metrics downloaded')
     assert 'test_db' not in figure['suptitle'] and 'test_db' not in figure['caption']
-    assert figure['panel_labels'] == ['(a)', '(b)', '(c)', '(d)', '(e)', '(f)']
+    assert figure['panel_labels'] == []
     tossed = [y for *_, y in figure['lines'][5] if np.nanmin(y, initial=0) < 0]
     assert tossed and all(np.nanmin(y) == pytest.approx(-500.) for y in tossed)
     caption = figure['caption']

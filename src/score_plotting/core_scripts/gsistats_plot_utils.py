@@ -12,8 +12,8 @@ which can be customized according to their needs
 Figures follow figure_style: they are drawn at the AMS full-page width, every
 series in its color_list color (by default the experiment colors of
 plot_config), solid and 1.5 pt wide as before (SERIES_STYLE), and saved with
-figure_style.save_figure, which writes the PNG (600 ppi), a PDF and the
-caption (.txt) side by side.
+figure_style.save_figure, which writes the PNG (600 ppi) and the caption
+(.txt) side by side.
 
 for any questions, please feel free to contact Adam Schneider 
 (Adam.Schneider@noaa.gov)
@@ -102,7 +102,7 @@ def run_line_plot(make_line_plot=True, select_array_metric_types=True,
             wide (SERIES_STYLE)
         stat_pair: the two statistics plotted when multi_stat is True
         y_min, y_max: optional vertical axis limits
-        output_directory: directory where the figures (PNG and PDF) and their
+        output_directory: directory where the figures (PNG) and their
             captions (.txt) are written
     """
     
@@ -196,8 +196,8 @@ def save_comparison(fig, plot_filepath, title, ylabel, what, experiment_list):
     The title is wrapped to the figure width; the legend keeps its place and
     frame from before figure_style, and the figure grows taller than
     FIGURE_HEIGHT when the legend needs it. figure_style.save_figure writes
-    the PNG at plot_filepath (600 ppi), a PDF and the caption (describe) side
-    by side.
+    the PNG at plot_filepath (600 ppi) and the caption (describe) side by
+    side.
     """
     ax = fig.gca()
     ax.set_xlabel('Time Valid')
