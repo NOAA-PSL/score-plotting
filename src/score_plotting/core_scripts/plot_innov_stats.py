@@ -4,6 +4,11 @@ All rights reserved.
 
 Collection of methods to facilitate handling of score db requests
 
+The pressure profiles of the innovation statistics follow figure_style: they
+are drawn at the AMS double-column width, each experiment as before in its
+graph_color, solid and 1.5 pt wide, and saved with figure_style.save_figure,
+which writes the PNG (600 ppi) and the caption (.txt) side by side.
+
 """
 from collections import namedtuple
 import copy
@@ -27,6 +32,16 @@ from score_db.time_utils import DateRange
 from score_hv.harvester_base import harvest
 from score_db.expt_metrics import ExptMetricInputData, ExptMetricRequest
 from score_plotting.attrs.innov_stats_plot_attrs import plot_attrs, region_labels
+from score_plotting.core_scripts import figure_style
+
+FIGURE_WIDTH = 'double'  # AMS two-column width, 5.5 in
+FIGURE_HEIGHT = 3.3  # in
+# Every profile keeps its line style from before figure_style (matplotlib's
+# defaults): solid and 1.5 pt, not the style sheet's dash patterns and widths.
+SERIES_STYLE = {'ls': '-', 'lw': 1.5}
+# names of the metrics and statistics in captions (others as in score-db)
+METRIC_NAMES = {'spechumid': 'specific humidity', 'uvwind': 'wind'}
+STAT_NAMES = {'rmsd': 'root-mean-square deviation'}
 
 
 RequestData = namedtuple(
@@ -123,8 +138,8 @@ def get_experiment_metrics(request_data):
 
 
 def build_base_figure():
-    fig = plt.figure()
-    ax = plt.subplot()
+    """A figure at the AMS double-column width with the figure style (figure_style)."""
+    fig, ax = figure_style.subplots(width=FIGURE_WIDTH, height=FIGURE_HEIGHT)
     # ax.cla()
     ax.spines['top'].set_visible(False)
     ax.spines['right'].set_visible(False)
@@ -183,6 +198,7 @@ def format_figure(plt, ax, pa, region_label):
         framealpha=pa.legend.framealpha,
         shadow=pa.legend.shadow,
         facecolor=pa.legend.facecolor,
+        frameon=True,  # as before figure_style: the profiles may run under it
     )
 
 
@@ -207,9 +223,26 @@ def build_fig_dest(
     return dest_full_path
 
 
-def save_figure(plt, dest_full_path):
+def save_figure(fig, dest_full_path, caption):
+    """Check and save ``fig`` with its caption (figure_style.save_figure, title kept):
+    the PNG at dest_full_path (600 ppi) and the caption (.txt) beside it."""
     print(f'saving figure to {dest_full_path}')
-    plt.savefig(dest_full_path)
+    figure_style.save_figure(fig, dest_full_path, caption, allow_title=True, statistics=True)
+
+
+def describe(experiments, metric, stat, region, date_range):
+    """Caption of a profile figure: what it shows, the time mean, the period and the data."""
+    names = ', '.join(str(expt.get('graph_label') or expt.get('expt_name'))
+                      for expt in experiments)
+    return figure_style.Caption(
+        summary=(f'{region_labels.get(region, region)}: first-guess '
+                 f'{METRIC_NAMES.get(metric, metric)} {STAT_NAMES.get(stat, stat)} by pressure '
+                 f'level for each experiment, {date_range.start:%Y-%m-%d %H} UTC to '
+                 f'{date_range.end:%Y-%m-%d %H} UTC.'),
+        statistics=('Each profile is the mean, at each pressure level, of all values of the '
+                    'period; no significance tests.'),
+        data=(f'Experiments: {names}. Innovation statistics ({metric} {stat}, region {region}) '
+              'from the score-db expt_metrics table.'))
 
 
 def plot_innov_stats(
@@ -221,6 +254,14 @@ def plot_innov_stats(
     fig_base_fn,
     date_range
 ):
+    """Draw and save the time-mean profile of stat of metric of each experiment, per region.
+
+    One figure per region (AMS double-column width, figure_style): the mean of
+    metrics_df's values at each elevation, each experiment in its graph_color,
+    solid and 1.5 pt wide (SERIES_STYLE), labeled with its graph_label. Saved as
+    <work_dir>/<fig_base_fn>__<metric>_<stat>_<region>__<start>_to_<end>.png with
+    its caption (describe).
+    """
 
     if not isinstance(metrics_df, DataFrame):
         msg = 'Input data to plot_innov_stats must be type pandas.DataFrame '\
@@ -268,7 +309,8 @@ def plot_innov_stats(
                 stat_vals,
                 elevations,
                 color=expt.get('graph_color'),
-                label=expt.get('graph_label')
+                label=expt.get('graph_label'),
+                **SERIES_STYLE
             )
         
         format_figure(plt, ax, pa, region_labels[region])
@@ -282,7 +324,8 @@ def plot_innov_stats(
             date_range
         )
 
-        save_figure(plt, fig_fn)
+        save_figure(fig, fig_fn, describe(experiments, metric, stat, region, date_range))
+        plt.close(fig)
 
 
 @dataclass
