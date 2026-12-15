@@ -259,6 +259,7 @@ def dashboard(tmp_path, monkeypatch):
     monkeypatch.setenv('SCORE_MONITORING_DIR', str(tmp_path / 'monitoring'))
     monkeypatch.setenv('OBS_USAGE_ARCHIVE_DIR', str(archive))
     monkeypatch.delenv('SCORE_PLOTTING_CONFIG', raising=False)
+    monkeypatch.delenv('SCORE_FIGURE_FORMATS', raising=False)
     return archive, Path(str(script) + '.log')
 
 
@@ -270,7 +271,7 @@ def test_obs_usage_dashboard_for_the_overlap_stream(dashboard):
     calls = log.read_text().splitlines()
     common = (f'--archive {archive} --experiment 3dvar_coupledreanl_scoutrun_v2_overlap '
               '--start 1996-12 --end 1997-05 --title scout-2-overlap --changed-only '
-              '--output-dir /out/overlap --width 4.5')
+              '--output-dir /out/overlap --format png --width 4.5')
     assert calls == [common + ' --resolution month', common + ' --resolution cycle']
 
 

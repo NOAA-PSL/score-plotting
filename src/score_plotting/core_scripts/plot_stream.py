@@ -74,6 +74,8 @@ def run_obs_usage(stream, args):
 
     Does nothing (returns None) if the stream has no obs_usage experiment or no
     records have been archived for it yet; otherwise returns the dashboard commands.
+    The figures are PNGs for the web unless $SCORE_FIGURE_FORMATS (e.g. "png pdf")
+    or a --format option says otherwise.
     """
     experiment = (plot_config.get_stream(stream).get('obs_usage') or {}).get('experiment')
     if not experiment:
@@ -94,9 +96,10 @@ def run_obs_usage(stream, args):
         return None
     start, end = obs_usage_months(stream)
     label = ((plot_config.load().get('experiments') or {}).get(experiment) or {}).get('label')
+    formats = os.getenv('SCORE_FIGURE_FORMATS', 'png').replace(',', ' ').split()
     command = [sys.executable, str(script), '--archive', archive, '--experiment', experiment,
                '--start', start, '--end', end, '--title', label or experiment,
-               '--changed-only', '--output-dir', output_dir, *options]
+               '--changed-only', '--output-dir', output_dir, '--format', *formats, *options]
     commands = [command + ['--resolution', 'month'], command + ['--resolution', 'cycle']]
     for command in commands:
         subprocess.run(command, check=True)
