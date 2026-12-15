@@ -123,7 +123,7 @@ def test_one_row_per_sensor_satellite_and_level(db, figures):
     # the configured SST bias and RMSE axes in every row (and in the O-A figures); each count
     # axis starts at zero and fits its own row
     for r in rows:
-        assert r['ylims'][0] == pytest.approx((-1, 1)) and r['ylims'][1] == pytest.approx((0, 2))
+        assert r['ylims'][0] == pytest.approx((-0.5, 0.5)) and r['ylims'][1] == pytest.approx((0, 1))
         assert r['ylims'][2][0] == 0
     assert rows[0]['ylims'][2][1] < rows[4]['ylims'][2][1]  # NOAA-20 has more observations
     # long sensor names are re-wrapped to their panel
@@ -197,7 +197,7 @@ def test_figure_is_saved_with_a_caption_stating_the_statistics(db, figures, tmp_
     caption = figures['gdas_ocean_seaSurfaceTemperature_omb.png caption']
     assert 'running means of the 6-hourly values' in caption
     assert 'Experiments: scout-2.' in caption
-    assert ('share the bias axis (\N{MINUS SIGN}1 to 1 °C) and the RMS error axis (0 to 2 °C)'
+    assert ('share the bias axis (\N{MINUS SIGN}0.5 to 0.5 °C) and the RMS error axis (0 to 1 °C)'
             in caption)
     assert 'Metrics from score-db' in caption and 'rnr_test_db' not in caption
     assert (tmp_path / 'gdas_ocean_seaSurfaceTemperature_omb.txt').read_text().strip() == caption
