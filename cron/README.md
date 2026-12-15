@@ -119,7 +119,7 @@ later in Mountain Time from March to November.
 | 00:00 | 17:00 (day before) | `plot_gsi_radiance_fit_to_obs_daily_update` | radiance figures, every stream |
 | 00:45 | 17:45 (day before) | `backup_homes` (new, off until reviewed) | home directory archives (see below) |
 | 01:00 | 18:00 (day before) | `backup_media_darr` (new, off until reviewed) | additive backup of `/media/darr` (see below) |
-| 05:30 | 22:30 (day before) | `plot_gdas_ocean_diags_fit_to_obs` | SST and sea-ice figures, every stream |
+| 05:30 | 22:30 (day before) | `plot_gdas_ocean_diags_fit_to_obs` | SST and sea-ice O-B and O-A figures, every stream |
 | 06:05 | 23:05 (day before) | `plot_replay_file_counts` | replay file counts (log: `logs/output_count`) |
 | 06:25 | 23:25 (day before) | `plot_replay_increments` | replay increments (log: `logs/output_inc`) |
 | 07:15 | 00:15 | `plot_obs_usage_dashboard` (new) | obs usage dashboards (score-monitoring #39) |

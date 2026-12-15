@@ -93,11 +93,18 @@ archive=${OBS_USAGE_ARCHIVE_DIR:-$RESULTS/obs_usage_archive}
 info "obs usage archive $archive: $(ls "$archive" 2>/dev/null | tr '\n' ' ')"
 
 if python -c 'import pytest' 2> /dev/null; then
-    if summary=$(cd "$SCORE_PLOTTING" && python -m pytest -q -p no:cacheprovider -W ignore tests < /dev/null 2>&1 | tail -n 1) \
-            && [[ $summary == *passed* && $summary != *failed* && $summary != *error* ]]; then
+    # judge by pytest's exit status and report its summary line: libraries may
+    # print warnings (e.g. LAPACK's DLALSD) after it
+    if output=$(cd "$SCORE_PLOTTING" && python -m pytest -q -p no:cacheprovider -W ignore tests < /dev/null 2>&1); then
+        status=0
+    else
+        status=$?
+    fi
+    summary=$(grep -E '[0-9]+ (passed|failed|errors?)|no tests ran' <<< "$output" | tail -n 1)
+    if (( status == 0 )) && [[ $summary == *passed* ]]; then
         pass "tests: $summary"
     else
-        fail "tests: $summary"
+        fail "tests (exit $status): ${summary:-$(tail -n 1 <<< "$output")}"
     fi
 else
     info "pytest not installed; tests skipped"
