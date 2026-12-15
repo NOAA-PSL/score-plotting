@@ -29,10 +29,10 @@ Boulder branding, then CIRES branding.
   and a scale bar.
 * Movies and --dark_theme figures use the dark theme (DARK_THEME,
   DARK_LINE_COLORS).
-* save_figure checks a figure, then writes a 600 ppi PNG, a vector PDF with
-  embedded fonts and the caption (.txt) side by side. Operational monitoring
-  figures keep their titles (allow_title=True); publication figures put them in
-  the caption.
+* save_figure checks a figure, then writes a 600 ppi PNG and the caption (.txt)
+  side by side, and on request (formats, $SCORE_FIGURE_FORMATS="png pdf") a
+  vector PDF with embedded fonts. Operational monitoring figures keep their
+  titles (allow_title=True); publication figures put them in the caption.
 """
 
 import os
@@ -439,7 +439,7 @@ def rasterize_dense(fig, points=RASTERIZE_POINTS):
 
 def _formats(formats):
     if formats is None:
-        formats = os.environ.get("SCORE_FIGURE_FORMATS", "png pdf")
+        formats = os.environ.get("SCORE_FIGURE_FORMATS", "png")
     if isinstance(formats, str):
         formats = formats.replace(",", " ").split()
     unknown = set(formats) - {"png", "pdf"}
@@ -456,9 +456,10 @@ def save_figure(fig, path, caption, number=None, journal="ams", statistics=False
     the PDF (vector, fonts embedded as TrueType, long data series rasterized at
     600 ppi by rasterize_dense) and the caption (.txt) are
     written side by side. ``formats`` (default: $SCORE_FIGURE_FORMATS, else
-    "png pdf") selects the image files. The caption starts with the journal's
-    figure label when ``number`` is given. The figure must be a journal width
-    and have no title unless ``allow_title`` (operational monitoring figures);
+    "png", for the web; "png pdf" adds the PDF) selects the image files. The
+    caption starts with the journal's figure label when ``number`` is given.
+    The figure must be a journal width and have no title unless
+    ``allow_title`` (operational monitoring figures);
     lines must follow check_lines and colormapped artists check_colors. Maps
     must use equal-area projections, which are added to the caption, a
     background, labeled gridlines and a scale bar. With ``statistics=True``
