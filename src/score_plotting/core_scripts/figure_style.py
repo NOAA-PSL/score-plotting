@@ -450,6 +450,40 @@ def _formats(formats):
     return tuple(formats)
 
 
+def fit_titles(fig):
+    """Re-wrap title lines wider than their panel (the figure, for the suptitle).
+
+    wrap() estimates text widths; this measures them after the layout, so no
+    title runs into the next panel or off the figure.
+    """
+    fig.draw_without_rendering()
+    renderer = fig.canvas.get_renderer()
+    pairs = [(t, ax.get_window_extent(renderer).width) for ax in fig.axes
+             for t in (ax.title, ax._left_title, ax._right_title)]
+    if fig._suptitle is not None:
+        pairs.append((fig._suptitle, 0.98 * fig.bbox.width))
+    for text, width in pairs:
+        original = text.get_text()
+        if not original or text.get_window_extent(renderer).width <= width:
+            continue
+
+        def fits(line):
+            text.set_text(line)
+            return text.get_window_extent(renderer).width <= width
+
+        lines = []
+        for line in original.split("\n"):
+            current = ""
+            for word in line.split(" "):
+                candidate = f"{current} {word}" if current else word
+                if current and not fits(candidate):
+                    lines.append(current)
+                    candidate = word
+                current = candidate
+            lines.append(current)
+        text.set_text("\n".join(lines))
+
+
 def save_figure(fig, path, caption, number=None, journal="ams", statistics=False,
                 allow_title=False, formats=None):
     """Check ``fig`` against the conventions, then save it and its caption.
@@ -461,7 +495,8 @@ def save_figure(fig, path, caption, number=None, journal="ams", statistics=False
     "png", for the web; "png pdf" adds the PDF) selects the image files. The
     caption starts with the journal's figure label when ``number`` is given.
     The figure must be a journal width and have no title unless
-    ``allow_title`` (operational monitoring figures);
+    ``allow_title`` (operational monitoring figures); fit_titles re-wraps
+    titles wider than their panel;
     lines must follow check_lines and colormapped artists check_colors. Maps
     must use equal-area projections, which are added to the caption, a
     background, labeled gridlines and a scale bar. With ``statistics=True``
@@ -480,6 +515,8 @@ def save_figure(fig, path, caption, number=None, journal="ams", statistics=False
         _check_maps(fig, geo_axes, caption)
     if statistics and not caption.statistics:
         raise ValueError("the caption must state the statistics shown in the figure")
+
+    fit_titles(fig)
 
     path = Path(path)
     stem = path.with_suffix("") if path.suffix.lower() in (".png", ".pdf", ".txt") else path

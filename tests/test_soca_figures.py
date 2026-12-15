@@ -79,13 +79,19 @@ def figures(monkeypatch):
                 sat_level=ax_bias.get_title().split('\n')[-1],
                 experiments=[t.get_text() for t in legend.get_texts()] if legend else [],
                 texts=[t.get_text() for ax in fig.axes[3 * r:3 * r + 3] for t in ax.texts],
+                ylims=[ax.get_ylim() for ax in fig.axes[3 * r:3 * r + 3]],
                 bias_means=[float(np.nanmean(line.get_ydata())) for line in lines
                             if line.get_label() in labels],
                 max_bias=max([np.nanmax(np.abs(line.get_ydata())) for line in lines
                               if np.isfinite(line.get_ydata()).any()], default=np.nan)))
         captured[str(path).rsplit('/', 1)[-1]] = rows
         captured[str(path).rsplit('/', 1)[-1] + ' caption'] = caption.body()
-        return save_figure(fig, path, caption, **kwargs)
+        result = save_figure(fig, path, caption, **kwargs)
+        renderer = fig.canvas.get_renderer()
+        captured[str(path).rsplit('/', 1)[-1] + ' wide titles'] = [
+            ax.get_title() for ax in fig.axes
+            if ax.title.get_window_extent(renderer).width > ax.get_window_extent(renderer).width]
+        return result
 
     monkeypatch.setattr(soca.figure_style, 'save_figure', capture)
     return captured
@@ -114,6 +120,14 @@ def test_one_row_per_sensor_satellite_and_level(db, figures):
         ['Replay', 'scout-2', 'weakly coupled 1979stream (3DVar)'])
     assert [len(r['experiments']) for r in rows[1:]] == [1, 1, 1, 1, 1]
     assert [r['texts'] for r in rows] == [[]] * 6  # no panel letters on web figures
+    # the configured SST bias and RMSE axes in every row (and in the O-A figures); each count
+    # axis starts at zero and fits its own row
+    for r in rows:
+        assert r['ylims'][0] == pytest.approx((-1, 1)) and r['ylims'][1] == pytest.approx((0, 2))
+        assert r['ylims'][2][0] == 0
+    assert rows[0]['ylims'][2][1] < rows[4]['ylims'][2][1]  # NOAA-20 has more observations
+    # long sensor names are re-wrapped to their panel
+    assert figures['gdas_ocean_seaSurfaceTemperature_omb.png wide titles'] == []
 
 
 def test_stale_duplicates_and_noqc_records_are_not_plotted(db, figures):
@@ -183,5 +197,7 @@ def test_figure_is_saved_with_a_caption_stating_the_statistics(db, figures, tmp_
     caption = figures['gdas_ocean_seaSurfaceTemperature_omb.png caption']
     assert 'running means of the 6-hourly values' in caption
     assert 'Experiments: scout-2.' in caption
+    assert ('share the bias axis (\N{MINUS SIGN}1 to 1 °C) and the RMS error axis (0 to 2 °C)'
+            in caption)
     assert 'Metrics from score-db' in caption and 'rnr_test_db' not in caption
     assert (tmp_path / 'gdas_ocean_seaSurfaceTemperature_omb.txt').read_text().strip() == caption

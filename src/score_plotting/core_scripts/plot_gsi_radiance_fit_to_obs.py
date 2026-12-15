@@ -24,7 +24,7 @@ from score_plotting.core_scripts.instrument_channel_nums import get_instrument_l
 from score_plotting.core_scripts import satellite_names
 
 HOURS_PER_DAY = 24. # hours
-ROW_HEIGHT = 2.0  # in: one row of panels and its three-line titles
+ROW_HEIGHT = 2.75  # in: one row of panels and its three-line titles
 TITLE_HEIGHT = 0.5  # in: the figure title
 LABEL_WIDTH = 0.6  # in: tick labels and label left of each panel
 # Radiance makes thousands of figures a day: PNG only unless $SCORE_FIGURE_FORMATS says
