@@ -644,7 +644,8 @@ class SOCADiagsFit2ObsFig(object):
                             zorder=3
                         )
 
-                        self.axes[axes_row,0].legend(loc='best')
+                        # framed: the data may lie under the legend
+                        self.axes[axes_row,0].legend(loc='best', frameon=True)
                 
                     elif stat_label == f'rms_{variable}_{sat_level}_{self.group}' and value_dict.get(sensor):
                         # RMS error plot

@@ -1126,7 +1126,8 @@ class GSIConvFit2ObsFig(object):
                 self.axes[season_row_map[season], -1].tick_params(
                     axis='y', which='both', left=True, right=True, labelright=True)
                 if season_row_map[season] == 0:
-                    self.axes[0, 0].legend(loc='best')
+                    # framed: the data may lie under the legend
+                    self.axes[0, 0].legend(loc='best', frameon=True)
                     
             if self.dark_theme:
                 self.axes[season_row_map[season], axes_col].grid(True)
@@ -1354,7 +1355,8 @@ class GSIConvFit2ObsFig(object):
                             zorder=3
                         )
 
-                        self.axes[axes_row, 0].legend(loc='best')
+                        # framed: the data may lie under the legend
+                        self.axes[axes_row, 0].legend(loc='best', frameon=True)
                 
                 elif metric.split('_')[0] == 'rms' and sensor in timeseries_data.timestamp_dict[metric].keys() and len(timestamp_arr) > 0:
                     # RMS error plot

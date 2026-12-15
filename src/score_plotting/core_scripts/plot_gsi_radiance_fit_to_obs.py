@@ -548,7 +548,8 @@ class GSIRadianceFit2ObsFig(object):
                                         zorder=3
                                     )
 
-                                    axes[row,0].legend(loc='best')
+                                    # framed: the data may lie under the legend
+                                    axes[row,0].legend(loc='best', frameon=True)
                             
                                 elif stat_label == f'sqrt_bias_GSIstage_{self.gsi_it}' and sat_sensor in timeseries_data.timestamp_dict[stat_label].keys():
                                     """RMS error plot
@@ -645,7 +646,8 @@ class GSIRadianceFit2ObsFig(object):
                                     )
                                     
                                     if self.rmse_legend:
-                                        axes[row,1].legend(loc='best')
+                                        # framed: the data may lie under the legend
+                                        axes[row,1].legend(loc='best', frameon=True)
                             
                                 elif stat_label == f'nobs_used_GSIstage_{self.gsi_it}' and sat_sensor in timeseries_data.timestamp_dict[stat_label].keys():
                                     """ nobs tossed and rejection ratio plot
