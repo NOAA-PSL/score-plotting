@@ -18,6 +18,26 @@ The previous crontab is saved to `~/.local/state/score-plotting/` first;
 restore it with `crontab FILE`. Re-run `cron/install.sh` after pulling changes
 to `cron/crontab`, repeating any `--set` options.
 
+## After a cluster rebuild
+A rebuild wipes home directories and crontabs, but not `/media/darr`: the
+checkouts, micromamba environments, figures and logs stay. Every hour the
+crontab saves a copy of itself (all of it, including lines outside the block)
+to `$SCORE_PLOTTING_RESULTS/logs/crontab.txt`. After the cluster's setup script
+has recreated your home directory:
+
+```sh
+crontab /media/darr/results/logs/crontab.txt     # or results_beta/: wherever SCORE_PLOTTING_RESULTS pointed
+crontab -l                                       # check
+cd /media/darr/src/score-plot && SCORE_PLOTTING_RESULTS=/media/darr/results cron/submit.sh check_deployment
+```
+
+The check's log (`check_deployment*.log` in `$SCORE_PLOTTING_RESULTS/logs/batch`)
+ends with `CHECK PASSED`. It also connects to the score-db database (read-only)
+and says where score-db's settings (`SCORE_POSTGRESQL_DB_*`) came from: the
+environment, or else a `.env` file in or above the installed `score_db`
+package. Settings kept only in `~/.bash_profile` are lost in a rebuild. On the
+on-prem server, update the cluster's address in the pull scripts if it changed.
+
 ## Beta test run (side by side with production)
 For a second checkout, e.g. `/media/darr/src/score-plot-beta` on a release
 candidate branch, with score-monitoring cloned to
@@ -96,6 +116,7 @@ later in Mountain Time from March to November.
 | 09:00 | 02:00 | `make_scout_movies` | scout map movies |
 | 11:00 | 04:00 | `plot_gsi_conv_fit_to_obs` | conventional-obs figures, every stream |
 | 22:30 | 15:30 | `plot_gsi_radiance_fit_to_obs_serial` | VIIRS and MWS radiance figures |
+| hourly at :55 | hourly at :55 | copy of the crontab | `logs/crontab.txt` (see After a cluster rebuild) |
 
 Slurm jobs are submitted with `cron/submit.sh JOB`, which:
 - skips the submission while the previous run of that job is still queued or
@@ -106,7 +127,8 @@ Slurm jobs are submitted with `cron/submit.sh JOB`, which:
 - prints nothing when it submits, so cron only mails problems.
 
 Every job, including replay file counts and increments (which used to run on
-the login node), runs on a compute node through Slurm.
+the login node), runs on a compute node through Slurm; only the hourly crontab
+copy (`crontab -l`) runs on the login node.
 
 To add a job, add a batch script and one `cron/submit.sh` line; to add a
 stream or change figure dates, edit `src/score_plotting/plot_config.yaml`

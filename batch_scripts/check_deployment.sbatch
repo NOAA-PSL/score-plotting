@@ -84,6 +84,37 @@ fi
 archive=${OBS_USAGE_ARCHIVE_DIR:-$RESULTS/obs_usage_archive}
 info "obs usage archive $archive: $(ls "$archive" 2>/dev/null | tr '\n' ' ')"
 
+# score-db reads SCORE_POSTGRESQL_DB_* from the environment, or else from the
+# first .env file in or above its package directory (python-dotenv); connect
+# the same way, read-only (importing score_db could create a database)
+package=$(python -c 'import importlib.util as u, os; print(os.path.dirname(u.find_spec("score_db").origin))' 2>&1)
+dotenv=$(cd "$package" 2> /dev/null && python -c 'from dotenv import find_dotenv; print(find_dotenv(usecwd=True))' 2>&1)
+info "score-db settings: ${SCORE_POSTGRESQL_DB_ENDPOINT:+environment (e.g. ~/.bash_profile, wiped by a rebuild), else }${dotenv:-no .env file found above $package}"
+if db=$(DOTENV=$dotenv python - 2>&1 <<'EOF'
+import os
+import sqlalchemy as sa
+from dotenv import load_dotenv
+if os.environ['DOTENV']:
+    load_dotenv(os.environ['DOTENV'])
+names = ['USERNAME', 'PASSWORD', 'ENDPOINT', 'PORT', 'NAME']
+values = [os.getenv(f'SCORE_POSTGRESQL_DB_{name}') for name in names]
+if not all(values):
+    raise SystemExit('not set: ' + ' '.join(f'SCORE_POSTGRESQL_DB_{name}' for name, value in zip(names, values) if not value))
+user, password, host, port, database = values
+try:
+    engine = sa.create_engine(f'postgresql://{user}:{password}@{host}:{port}/{database}', connect_args={'connect_timeout': 30})
+    with engine.connect() as connection:
+        connection.execute(sa.text('select 1'))
+except Exception as error:
+    raise SystemExit(f'{type(error).__name__}: {str(error).splitlines()[0]}')
+print(f'{host}:{port}/{database}')
+EOF
+); then
+    pass "score-db database reachable: $db"
+else
+    fail "score-db database: $db"
+fi
+
 if python -c 'import pytest' 2> /dev/null; then
     if summary=$(cd "$SCORE_PLOTTING" && python -m pytest -q -p no:cacheprovider -W ignore tests < /dev/null 2>&1 | tail -n 1) \
             && [[ $summary == *passed* && $summary != *failed* && $summary != *error* ]]; then

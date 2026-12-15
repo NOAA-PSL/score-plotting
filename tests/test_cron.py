@@ -99,6 +99,8 @@ def test_crontab_jobs_exist_and_keep_their_times():
     entries = crontab_entries()
     jobs = {}
     for line in entries:
+        if 'crontab -l' in line:  # the hourly copy of the crontab (test below)
+            continue
         minute, hour, *_ = line.split()
         match = re.search(r'submit\.sh (\S+)', line)
         if match:
@@ -344,6 +346,21 @@ def test_install_warns_about_jobs_scheduled_outside_the_block(crontab):
     assert result.returncode == 0
     assert 'plot_gsi_conv_fit_to_obs is also scheduled outside this block' in result.stderr
     assert 'Dry run' in result.stdout and 'BEGIN' not in crontab.store.read_text()
+
+
+def test_crontab_keeps_a_copy_of_itself_for_a_cluster_rebuild(crontab, tmp_path):
+    copy_lines = [line for line in crontab_entries() if 'crontab -l' in line]
+    assert len(copy_lines) == 1
+    command = copy_lines[0].split(None, 5)[5]
+    env = dict(os.environ, PATH=f'{tmp_path / "cronbin"}:{os.environ["PATH"]}',
+               SCORE_PLOTTING_RESULTS=str(tmp_path / 'results'))
+    copy = tmp_path / 'results' / 'logs' / 'crontab.txt'
+    crontab.store.write_text('the installed crontab\n')
+    subprocess.run(['bash', '-c', command], env=env, check=True)
+    assert copy.read_text() == 'the installed crontab\n'
+    crontab.store.unlink()  # no crontab, as after a rebuild: the copy is kept
+    assert subprocess.run(['bash', '-c', command], env=env, capture_output=True).returncode != 0
+    assert copy.read_text() == 'the installed crontab\n'
 
 
 def test_install_rejects_bad_settings(crontab):
