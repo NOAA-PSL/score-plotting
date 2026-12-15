@@ -24,11 +24,7 @@
 source "$HOME/.bash_profile"
 micromamba activate "${SCORE_PLOTTING_ENV:-darr_score_sqlalchemy1_dev_env}"
 
-# run the code of the checkout that submitted the job (cron/submit.sh sets
-# SCORE_PLOTTING), not whichever copy is installed in the environment
-if [[ -n ${SCORE_PLOTTING:-} ]]; then
-    export PYTHONPATH="$SCORE_PLOTTING/src${PYTHONPATH:+:$PYTHONPATH}"
-fi
+# runs the score_plotting installed in this environment (see cron/README.md)
 
 # one MPI rank draws the figure; the exit status is the job's
 mpiexec -n 1 python -m score_plotting.core_scripts.stage_figure "$@"
