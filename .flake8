@@ -1,0 +1,9 @@
+[flake8]
+# Fail only on errors that break code when it runs: syntax errors (E9),
+# invalid comparisons (F63), misplaced statements (F7), undefined names (F82).
+select = E9,F63,F7,F82
+# gsistats_timeseries.py on develop uses an undefined name ('make_plot') in
+# run_line_plot(). #7 moves that function to gsistats_plot_utils.py and fixes it;
+# delete this ignore once #7 is merged.
+per-file-ignores =
+    src/score_plotting/core_scripts/gsistats_timeseries.py: F821

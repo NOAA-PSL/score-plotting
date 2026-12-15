@@ -73,3 +73,28 @@ $ pip install -t [TARGET_DIR] --upgrade . # target installation into TARGET_DIR,
 # Interacting with score-db
 Please reference the score-db repository [documentation](https://github.com/NOAA-PSL/score-db?tab=readme-ov-file#using-the-apis-to-interact-with-score-db)
 for more information about how to use the APIs.
+
+# Production figures: experiments, streams, and dates
+The schedule that runs them (crontab, batch job submission, movies and the obs
+usage dashboard) is described in [`cron/README.md`](cron/README.md).
+
+Experiments and stream date ranges for the production figures (`batch_scripts/*.sbatch`)
+are set in one file: [`src/score_plotting/plot_config.yaml`](src/score_plotting/plot_config.yaml).
+No Python changes are needed for the common edits below. If score-plotting is not
+installed in editable mode (`pip install -e .`), reinstall after editing, or point to
+an edited copy with `export SCORE_PLOTTING_CONFIG=/path/to/plot_config.yaml`.
+
+* **Add an experiment** to the conv, radiance, and SOCA figures: add an entry under
+  `experiments:` with the score-db experiment name, a `label`, and a unique `color`.
+  Use `figures: [conv, radiance, soca]` to restrict which figures it appears on.
+* **Change a stream's figure dates**: edit `start`/`stop` under `streams:`. Use the
+  optional `soca:` block where the ocean figures need different dates.
+* **Add a stream**: add an entry under `streams:`. The sbatch scripts loop over every
+  stream and write figures to `<output_dir>_<stream>`.
+
+Run one figure type for one stream by hand with:
+```sh
+$ python -m score_plotting.core_scripts.plot_stream list     # show stream names
+$ mpiexec python -m score_plotting.core_scripts.plot_stream {conv,radiance,radiance_daily,soca} STREAM [figure args] OUTPUT_DIR
+$ # e.g. plot_stream conv overlap --gsi_stage 2 /path/to/figures_overlap
+```
