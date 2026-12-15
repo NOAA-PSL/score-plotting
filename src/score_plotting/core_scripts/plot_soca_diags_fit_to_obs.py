@@ -27,7 +27,7 @@ from score_plotting.core_scripts import satellite_names
 
 HOURS_PER_DAY = 24. # hours
 DATE_FORMAT = '%Y-%m-%d %H:%M:%S'
-ROW_HEIGHT = 1.9  # in: one row of panels and its three-line titles
+ROW_HEIGHT = 2.65  # in: one row of panels and its three-line titles
 TITLE_HEIGHT = 0.5  # in: the figure title
 
 def align_to_time_domain(timeseries, time_domain, da_cycle, how='mean'):
@@ -148,6 +148,9 @@ def config():
         'variable_list': ['seaSurfaceTemperature', 'seaIceFraction'],
         'units': {'seaSurfaceTemperature': r'$^{\circ}$C',
                   'seaIceFraction': 'unitless'},
+        # bias (+/-) and RMSE (from 0) axis limits, the same for every row, O-B and O-A
+        'y_limits': {'seaSurfaceTemperature': {'bias': 1.0, 'rms': 2.0},
+                     'seaIceFraction': {'bias': 0.5, 'rms': 1.0}},
         'start_date': '1978-10-01 12:00:00', # first DA cycle of the time grid
         'stop_date': '2026-09-30 23:59:59',
     }
@@ -359,9 +362,12 @@ class SOCADiagsFit2ObsFig(object):
         (sat_short_name, level) pair in the records of these metrics (sorted with key=str)
         becomes a figure row; a sensor without records gets one empty row. plot_data() fills
         the bias, RMSE and N obs columns. Row titles omit missing and 'unknown' satellite and
-        level values; the suptitle shows the region, the database name
-        (SCORE_POSTGRESQL_DB_NAME) and, if set, the creation time of the last
-        SOCADiagsTimeSeries.
+        level values; the suptitle shows the region, the fit and, if set, the
+        creation time of the last SOCADiagsTimeSeries (when the metrics were downloaded).
+        All rows share the bias limits (symmetric about zero) and the RMSE limits (from
+        zero) of config_dict['y_limits'][variable], so O-B and O-A figures match; for a
+        variable without limits, 10% beyond the largest running mean (self.bias_lim,
+        self.rms_lim). Each count axis starts at zero.
 
         Figures are drawn at the AMS full-page width (figure_style), ROW_HEIGHT inches per
         row, with the experiment legend in the left panel of each row and no panel letters.
@@ -445,6 +451,7 @@ class SOCADiagsFit2ObsFig(object):
             
             axes_row = 0
             self.plotted_experiments = []
+            self.bias_lim = self.rms_lim = 0.  # largest |bias| and RMSE running means
             self.fig, self.axes = figure_style.subplots(
                 len(row_list), ncols, height=ROW_HEIGHT * len(row_list) + TITLE_HEIGHT,
                 dark=self.dark_theme, sharex=True, sharey=False, squeeze=False)
@@ -495,6 +502,19 @@ class SOCADiagsFit2ObsFig(object):
 
                     axes_row += 1
 
+            # bias and RMSE axes shared by all rows (and by O-B and O-A), centered on or
+            # starting at zero; without configured limits, 10% beyond the largest running
+            # mean; counts from zero to the data of each row
+            limits = self.config_dict.get('y_limits', {}).get(variable, {})
+            bias_lim = limits.get('bias', 1.1 * self.bias_lim)
+            rms_lim = limits.get('rms', 1.1 * self.rms_lim)
+            for row in range(len(row_list)):
+                if bias_lim > 0:
+                    self.axes[row, 0].set_ylim(-bias_lim, bias_lim)
+                if rms_lim > 0:
+                    self.axes[row, 1].set_ylim(0, rms_lim)
+                self.axes[row, 2].set_ylim(bottom=0)
+
             downloaded = (experiment_timeseries_datetime_init.ctime()
                           if experiment_timeseries_datetime_init else None)
             title = (f"GDAS {self.region} {variable} {self.fit_name()} "
@@ -521,6 +541,20 @@ class SOCADiagsFit2ObsFig(object):
                                          allow_title=True, statistics=True)
             plt.close(self.fig)
 
+    def limits_text(self, variable):
+        """Caption sentence on the vertical axis limits of the figure of ``variable``."""
+        limits = self.config_dict.get('y_limits', {}).get(variable)
+        if limits:
+            units = self.config_dict['units'][variable]
+            units = '' if units == 'unitless' else ' ' + units.replace(r'$^{\circ}$', '°')
+            return (f"All rows, and the O-B and O-A figures, share the bias axis "
+                    f"(\N{MINUS SIGN}{limits['bias']:g} to {limits['bias']:g}{units}) and the RMS "
+                    f"error axis (0 to {limits['rms']:g}{units}); values beyond them are cut "
+                    "off; the count axes start at zero.")
+        return ("All rows share the bias axis, centered on zero, and the RMS error axis, "
+                "starting at zero, both reaching 10% beyond the largest running mean; the "
+                "count axes start at zero.")
+
     def fit_name(self):
         """'background fit to observations (O-B)', or the analysis fit (O-A) for soca_it >= 2."""
         if self.soca_it >= 2:
@@ -539,7 +573,7 @@ class SOCADiagsFit2ObsFig(object):
                      "sensor, satellite and level."),
             details=("Shading around the bias is plus or minus one standard error (the standard "
                      "deviation divided by the square root of the number of observations) of "
-                     "each cycle."),
+                     f"each cycle. {self.limits_text(variable)}"),
             statistics=(f"{figure_style.running_mean_text(self.days_to_smooth, self.da_cycle, self.min_periods)} "
                         f"Statistics are averaged, and counts summed, on the {self.da_cycle:g}-hourly "
                         "data assimilation cycle grid; no significance tests."),
@@ -557,7 +591,8 @@ class SOCADiagsFit2ObsFig(object):
         other statistics averaged). Column 0 shows the bias smoothed with a centered rolling
         mean (window_size, min_periods) over a band of bias +/- StdDev / sqrt(count); columns
         1 and 2 show the RMSE and the count with their rolling means. self.max_yerr is
-        updated with the largest mean ObsError value. Only column 0 gets a legend.
+        updated with the largest mean ObsError value, self.bias_lim and self.rms_lim with
+        the largest absolute bias and RMSE running means. Only column 0 gets a legend.
 
         Parameters:
             axes_row: row of self.axes to plot on.
@@ -612,6 +647,9 @@ class SOCADiagsFit2ObsFig(object):
                             center=True,
                         ).mean()
                         
+                        self.bias_lim = np.max(np.nan_to_num(np.abs(mean_values_smooth.values)),
+                                               initial=self.bias_lim)
+
                         yerr_bot = bias_timeseries - standard_errs
                         yerr_top = bias_timeseries + standard_errs
                         
@@ -677,7 +715,9 @@ class SOCADiagsFit2ObsFig(object):
                             min_periods=self.min_periods,
                             center=True,
                         ).mean()
-                    
+                        self.rms_lim = np.max(np.nan_to_num(rmse_values_smooth.values),
+                                              initial=self.rms_lim)
+
                         self.axes[axes_row, 1].plot(
                             rmse_timeseries.index,
                             rmse_timeseries.values,

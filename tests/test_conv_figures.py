@@ -201,9 +201,11 @@ def test_pressure_bin_figures_label_differences_and_data(db, figures, monkeypatc
     assert count_difference[1] != 'neither'  # +/- the 90th percentile: clipped values get arrows
     assert bias[3] == -bias[4] and bias_difference[3] == -bias_difference[4]
     assert bias_difference[5] == pytest.approx(0.4, abs=0.05)  # scout-2 minus CFSR
-    assert bias_difference[2] == conv.figure_style.colormap(conv.figure_style.DIVERGING).name
-    assert figure['colorbars'][3][2] == conv.figure_style.colormap(
-        conv.figure_style.SEQUENTIAL).name
+    # the colormaps of the production figures
+    assert [c[2] for c in figure['colorbars']] == [
+        conv.figure_style.colormap(name).name
+        for name in ['CET_L1_r', 'CET_L1_r', 'CET_D7_r', 'CET_L3_r', 'CET_L3_r', 'CET_D7',
+                     'CET_D1A_r', 'CET_D1A_r', 'CET_D1A_r']]
     coverage = 'window 2018-12-01 to 2023-11-30; data 2018-12-03 00 UTC to 2023-11-28 00 UTC'
     assert coverage in figure['title'] and DB_NAME not in figure['title']
     caption = figure['caption']

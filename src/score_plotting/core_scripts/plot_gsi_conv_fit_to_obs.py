@@ -37,7 +37,7 @@ from score_plotting.core_scripts import figure_style
 HOURS_PER_DAY = 24. # hours
 P_TEST_LEVEL = 0.01
 # Figure heights (in) at the AMS full-page width (figure_style.WIDTHS['ams']['full'])
-ROW_HEIGHT = 1.75  # line figures: one row of bias, RMS and count panels
+ROW_HEIGHT = 2.5  # line figures: one row of bias, RMS and count panels
 TITLE_HEIGHT = 0.5  # line figures: the figure title
 PRESSURE_ROW_HEIGHT = 1.15  # time-pressure figures: one panel, its label and its colorbar
 PRESSURE_TITLE_HEIGHT = 0.6  # time-pressure figures: the three-line figure title
@@ -1182,10 +1182,11 @@ class GSIConvFit2ObsFig(object):
         config_dict['color_limits'][variable] or else the 97.725th percentile of
         the absolute smoothed values; count limits use the 90th percentile. The
         first experiment sets the limits of the experiment panels and of the
-        seasonal x axes. Biases and all differences use the diverging colormap
-        figure_style.DIVERGING centered on zero, RMS and counts the sequential
-        figure_style.SEQUENTIAL; colorbars (figure_style.colorbar) get arrows
-        where values exceed the limits and are labeled with the quantity and
+        seasonal x axes. As in production, biases use the colorCET map
+        CET_CBD1 (moisture), CET_D2_r (wind) or CET_D1A_r (others), RMS
+        CET_L3_r, counts CET_L1_r, RMS differences CET_D7 and count
+        differences CET_D7_r; diverging maps are centered on zero; colorbars
+        (figure_style.colorbar) get arrows where values exceed the limits and are labeled with the quantity and
         unit, and a left-aligned panel title names the experiment or the
         difference ('<first> − <second>', true minus sign). Every experiment
         drawn is added to
@@ -1209,8 +1210,14 @@ class GSIConvFit2ObsFig(object):
         exp_comp_dict = dict()
         var_limits = self.config_dict.get('color_limits', {}).get(variable, {})
         experiment_idx = 0
+        # the colormaps of the production figures
+        if metric_unit == 'percent of qsaturation guess':
+            bias_cmap = figure_style.colormap('CET_CBD1')
+        elif metric_unit == 'm/s':
+            bias_cmap = figure_style.colormap('CET_D2_r')
+        else:
+            bias_cmap = figure_style.colormap('CET_D1A_r')
         metric_unit = figure_style.units(metric_unit)
-        bias_cmap = figure_style.colormap(figure_style.DIVERGING)
         
         for experiment, timeseries_dict in self.experiment_timeseries_dict.items():
             exp_comp_dict[experiment_idx] = dict()
@@ -1410,7 +1417,7 @@ class GSIConvFit2ObsFig(object):
                             self.time_domain_bnds.index,
                             plevs_bnds,
                             rmse_values_smooth.values[:,:-1].T,
-                            cmap=figure_style.colormap(figure_style.SEQUENTIAL),
+                            cmap=figure_style.colormap('CET_L3_r'),
                             vmax = self.seasonal_rms_xmax,
                             vmin = 0,
                             shading='flat',
@@ -1440,7 +1447,7 @@ class GSIConvFit2ObsFig(object):
                                 self.time_domain_bnds.index,
                                 plevs_bnds,
                                 values_to_plot.values[:,:-1].T,
-                                cmap=figure_style.colormap(figure_style.DIVERGING),
+                                cmap=figure_style.colormap('CET_D7'),
                                 vmax = vmax,
                                 vmin = -vmax,
                                 shading='flat',
@@ -1528,7 +1535,7 @@ class GSIConvFit2ObsFig(object):
                             self.time_domain_bnds.index,
                             plevs_bnds,
                             nobs_used_smooth.values[:,:-1].T,
-                            cmap=figure_style.colormap(figure_style.SEQUENTIAL),
+                            cmap=figure_style.colormap('CET_L1_r'),
                             vmax = self.seasonal_nobs_xmax,
                             vmin = 0,
                             shading='flat',
@@ -1555,7 +1562,7 @@ class GSIConvFit2ObsFig(object):
                                 self.time_domain_bnds.index,
                                 plevs_bnds,
                                 values_to_plot.values[:,:-1].T,
-                                cmap=figure_style.colormap(figure_style.DIVERGING),
+                                cmap=figure_style.colormap('CET_D7_r'),
                                 vmax = vmax,
                                 vmin = -vmax,
                                 shading='flat',
