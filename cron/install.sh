@@ -11,7 +11,8 @@ Add cron/crontab to your crontab as a block marked
     # BEGIN score-plotting NAME ... # END score-plotting NAME
 replacing that block if it is already installed. Lines outside the block
 (other jobs, other checkouts' blocks) are kept. SCORE_PLOTTING is set to this
-checkout, so its jobs run this checkout's code.
+checkout, so its jobs submit this checkout's batch scripts; they run the
+score_plotting installed in SCORE_PLOTTING_ENV (install this checkout there).
 
   --name NAME        block name (default: this checkout's directory name,
                      e.g. score-plot-beta)

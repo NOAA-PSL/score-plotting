@@ -11,9 +11,10 @@ Submit batch_scripts/JOB.sbatch with sbatch, for cron:
     checkout and results) is still queued or running, so slow jobs do not
     pile up. Jobs of other checkouts or hand-written crontab lines are not
     counted.
-  - Runs the code of this checkout (the job gets SCORE_PLOTTING set to it,
-    and the batch scripts put its src/ first on PYTHONPATH), so several
-    checkouts, e.g. production and a beta test, can run side by side.
+  - Submits this checkout's batch script and passes the checkout to the job
+    as SCORE_PLOTTING. The job runs the score_plotting installed in its
+    environment ($SCORE_PLOTTING_ENV): install this checkout into it after
+    updating it (cron/README.md).
   - Submits from $SCORE_PLOTTING_LOG_DIR (default
     $SCORE_PLOTTING_RESULTS/logs/batch), so the script's log files go
     there instead of the home directory.

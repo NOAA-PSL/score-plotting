@@ -23,7 +23,6 @@ if [[ -z ${SCORE_PLOTTING:-} ]]; then
     echo "FAIL SCORE_PLOTTING is not set: submit with cron/submit.sh check_deployment"
     exit 1
 fi
-export PYTHONPATH="$SCORE_PLOTTING/src${PYTHONPATH:+:$PYTHONPATH}"
 RESULTS=${SCORE_PLOTTING_RESULTS:-/media/darr/results}
 
 info "host $(hostname) (job ${SLURM_JOB_ID:-none}, partition ${SLURM_JOB_PARTITION:-none})"
@@ -36,11 +35,20 @@ else
     fail "not running as a Slurm job"
 fi
 
-module=$(python -c 'import score_plotting; print(score_plotting.__file__)' 2>&1)
-if [[ $module == "$SCORE_PLOTTING/src/score_plotting/__init__.py" ]]; then
-    pass "code imported from this checkout: $module"
+# the jobs run the score_plotting installed in the environment: it must match
+# this checkout's code, style sheets and plot_config.yaml
+if installed=$(cd / && python -c 'import os, score_plotting; print(os.path.dirname(score_plotting.__file__))' 2>&1); then
+    stale=$(cd "$SCORE_PLOTTING/src/score_plotting" && find . -name __pycache__ -prune -o -type f \
+        \( -name '*.py' -o -name '*.yaml' -o -name '*.mplstyle' \) -print | sort | while read -r file; do
+        cmp -s "$file" "$installed/$file" || echo "${file#./}"
+    done)
+    if [[ -z $stale ]]; then
+        pass "installed score_plotting matches this checkout: $installed"
+    else
+        fail "installed score_plotting ($installed) differs from this checkout in $(wc -l <<< "$stale") file(s), e.g. $(head -n 3 <<< "$stale" | tr '\n' ' ')- reinstall it (cron/README.md)"
+    fi
 else
-    fail "code imported from $module, not $SCORE_PLOTTING/src"
+    fail "score_plotting is not installed in this environment: ${installed##*$'\n'}"
 fi
 
 if streams=$(python -m score_plotting.core_scripts.plot_stream list 2>&1); then

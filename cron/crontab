@@ -11,7 +11,8 @@ SHELL=/bin/bash
 # MAILTO=you@noaa.gov
 # this checkout (cron/install.sh sets it to the checkout it is run from)
 SCORE_PLOTTING=/media/darr/src/score-plot
-# micromamba environment used by every job
+# micromamba environment used by every job; the score_plotting installed in it
+# runs the jobs, so install this checkout into it (cron/README.md)
 SCORE_PLOTTING_ENV=darr_score_sqlalchemy1_dev_env
 # figures go to $SCORE_PLOTTING_RESULTS/figures, logs to $SCORE_PLOTTING_RESULTS/logs
 SCORE_PLOTTING_RESULTS=/media/darr/results

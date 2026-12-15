@@ -4,7 +4,9 @@
 `cron/install.sh`, which adds it to your crontab as a named block
 (`# BEGIN score-plotting NAME` ... `# END score-plotting NAME`) and leaves every
 other line alone. Each checkout (e.g. production and a beta test) can have its
-own block; the jobs in a block run that checkout's code.
+own block. The jobs run the score_plotting installed in the block's micromamba
+environment (`SCORE_PLOTTING_ENV`), so install the checkout into it, and
+reinstall after every update (see [Updating the code](#updating-the-code)).
 
 ```sh
 cron/install.sh -n                       # dry run: show the changes
@@ -17,6 +19,22 @@ crontab -l                               # check
 The previous crontab is saved to `~/.local/state/score-plotting/` first;
 restore it with `crontab FILE`. Re-run `cron/install.sh` after pulling changes
 to `cron/crontab`, repeating any `--set` options.
+
+## Updating the code
+The batch jobs import score_plotting from the environment, not from the
+checkout, so a `git pull` changes nothing until the checkout is reinstalled:
+
+```sh
+cd /media/darr/src/score-plot                          # the checkout of the crontab block
+git pull --ff-only
+micromamba activate darr_score_sqlalchemy1_dev_env     # its SCORE_PLOTTING_ENV
+rm -rf build && python -m pip install --no-deps .      # build/ may hold files of an earlier version
+cron/submit.sh check_deployment                        # its log ends with CHECK PASSED
+```
+
+`--no-deps` leaves the environment's other packages alone. Running jobs pick
+up the new copy at their next `python` step. `check_deployment` fails if the
+installed copy differs from the checkout.
 
 ## After a cluster rebuild
 A rebuild wipes home directories and crontabs, but not `/media/darr`: the
@@ -46,18 +64,13 @@ cron/install.sh -n --set SCORE_MONITORING_DIR=/media/darr/src/score-monitor-beta
 cron/install.sh    --set SCORE_MONITORING_DIR=/media/darr/src/score-monitor-beta
 ```
 
-* Jobs installed with `cron/install.sh` run their own checkout's code:
-  `cron/submit.sh` passes the checkout to the job, and the batch scripts put its
-  `src/` first on `PYTHONPATH`. This holds whichever checkout is installed in
-  the micromamba environment.
-* If the beta checkout is installed into the shared environment
-  (`pip install -e .`), it replaces production's installed copy for everything
-  that does not go through `cron/install.sh`: manual runs, and hand-written
-  crontab lines such as the old `sbatch .../score-plot/batch_scripts/...` and
-  `python .../plot_file_counts.py` lines, which would then run the beta code.
-  Install production's crontab with `cron/install.sh` too (from
-  `/media/darr/src/score-plot`, once it has `cron/`), or reinstall the
-  production checkout into the environment after the test.
+* The jobs run the score_plotting installed in the block's environment, so
+  install the beta checkout into the environment its block uses (see
+  [Updating the code](#updating-the-code)). Installed into the shared
+  environment, it replaces production's copy for every job and manual run in
+  that environment. To run both side by side, give beta its own environment
+  (e.g. a clone of production's) with `--set SCORE_PLOTTING_ENV=...`;
+  otherwise reinstall the production checkout after the test.
 * score-monitoring is not installed: the dashboard job runs
   `$SCORE_MONITORING_DIR/scripts/obs_usage_dashboard.py` from the clone with the
   environment's python (it only needs matplotlib and numpy).
@@ -78,8 +91,8 @@ Settings are at the top of `cron/crontab`; change them with `cron/install.sh --s
 
 | Setting | Default | Used for |
 |---|---|---|
-| `SCORE_PLOTTING` | set by `install.sh` | this checkout; its code runs the jobs |
-| `SCORE_PLOTTING_ENV` | `darr_score_sqlalchemy1_dev_env` | micromamba environment of every batch job |
+| `SCORE_PLOTTING` | set by `install.sh` | this checkout: its batch scripts; `check_deployment` compares it with the installed copy |
+| `SCORE_PLOTTING_ENV` | `darr_score_sqlalchemy1_dev_env` | micromamba environment of every batch job; the score_plotting installed in it runs the jobs |
 | `SCORE_PLOTTING_RESULTS` | `/media/darr/results` | figures in `figures/`, logs in `logs/`, the website figure in `staging/` and `outbox/` |
 | `SCORE_PLOTTING_SBATCH_OPTIONS` | none | extra sbatch options for every job, e.g. `--mail-type=FAIL --mail-user=you@noaa.gov` |
 | `SCORE_PLOTTING_LOG_DAYS` | 60 | days to keep batch job logs |
