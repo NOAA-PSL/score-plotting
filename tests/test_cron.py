@@ -115,9 +115,11 @@ def test_crontab_jobs_exist_and_keep_their_times():
         'plot_obs_usage_dashboard': (7, 15),
         'plot_replay_file_counts': (6, 5),
         'plot_replay_increments': (6, 25),
-        'backup_media_darr': (1, 0),
-        'backup_homes': (0, 45),
     }
+    # backups stay off until their dry runs are reviewed (cron/README.md, Backups)
+    lines = (REPO / 'cron' / 'crontab').read_text().splitlines()
+    for job, (hour, minute) in {'backup_media_darr': (1, 0), 'backup_homes': (0, 45)}.items():
+        assert any(re.fullmatch(rf'# {minute} +{hour} .*submit\.sh {job}', line) for line in lines), job
 
 
 def run_backup(job, **settings):

@@ -87,8 +87,8 @@ later in Mountain Time from March to November.
 | Time (UTC) | Time (MST) | Job | Output |
 |---|---|---|---|
 | 00:00 | 17:00 (day before) | `plot_gsi_radiance_fit_to_obs_daily_update` | radiance figures, every stream |
-| 00:45 | 17:45 (day before) | `backup_homes` (new) | home directory archives (see below) |
-| 01:00 | 18:00 (day before) | `backup_media_darr` (new) | additive backup of `/media/darr` (see below) |
+| 00:45 | 17:45 (day before) | `backup_homes` (new, off until reviewed) | home directory archives (see below) |
+| 01:00 | 18:00 (day before) | `backup_media_darr` (new, off until reviewed) | additive backup of `/media/darr` (see below) |
 | 05:30 | 22:30 (day before) | `plot_gdas_ocean_diags_fit_to_obs` | SST and sea-ice figures, every stream |
 | 06:05 | 23:05 (day before) | `plot_replay_file_counts` | replay file counts (log: `logs/output_count`) |
 | 06:25 | 23:25 (day before) | `plot_replay_increments` | replay increments (log: `logs/output_inc`) |
@@ -113,7 +113,9 @@ stream or change figure dates, edit `src/score_plotting/plot_config.yaml`
 (no crontab change).
 
 ## Backups
-Both backup jobs only add to `/contrib`; they never delete anything there. They
+Both backup jobs are commented out in `cron/crontab` until a `--dry-run` of
+each (below) has been reviewed; then uncomment them and rerun `cron/install.sh`.
+Both only add to `/contrib`; they never delete anything there. They
 fail if their destination does not exist (e.g. `/contrib` not mounted), so they
 cannot fill a node's own disk. Files the cron user cannot read (e.g. other
 users' private files) are not copied; the job log says which.

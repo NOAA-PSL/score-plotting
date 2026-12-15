@@ -46,6 +46,7 @@ SCOUT_WORK=/media/f_input_reanal_prod_data/cylc-run/score-monitoring/cylc_scout_
 5  6  *   *   *    $SCORE_PLOTTING/cron/submit.sh plot_replay_file_counts
 25 6  *   *   *    $SCORE_PLOTTING/cron/submit.sh plot_replay_increments
 
-# backups to /contrib, which never delete anything there (cron/README.md)
-45 0  *   *   *    $SCORE_PLOTTING/cron/submit.sh backup_homes
-0  1  *   *   *    $SCORE_PLOTTING/cron/submit.sh backup_media_darr
+# backups to /contrib, which never delete anything there (cron/README.md);
+# off until a --dry-run of each has been reviewed: uncomment, then rerun install.sh
+# 45 0  *   *   *    $SCORE_PLOTTING/cron/submit.sh backup_homes
+# 0  1  *   *   *    $SCORE_PLOTTING/cron/submit.sh backup_media_darr
