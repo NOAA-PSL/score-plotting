@@ -31,28 +31,31 @@ class FakeDB:
         self.records = []
 
     def add(self, expt, sensor, sat, bias, obs_error=0.3, nobs_used=5000., nobs_tossed=500.,
-            use=1, stage=1, noise=0., seed=0):
+            use=1, stage=1, noise=0., seed=0, variance=None):
         """Per-channel records of every statistic of one experiment and satellite at TIMES.
 
         use is the use flag of every channel, or a function of the time and the channel number.
         noise is the standard deviation of random changes of the bias, RMS and counts.
+        variance is the stored "variance" of every channel. By default it is what GSI writes:
+        the obs-error standard deviation obs_error (K), negative where the use flag is below 1.
         """
         channels = np.array(get_instrument_channels()[sensor])
         rng = np.random.default_rng(seed)
         for t in TIMES:
             change = noise * rng.standard_normal(3)
+            flags = [use(t, c) for c in channels] if callable(use) else [use] * channels.size
             values = {
                 'bias_post_corr': bias + change[0],
                 'std': obs_error,
-                'variance': obs_error ** 2,
+                'variance': (np.where(np.array(flags) >= 1, obs_error, -obs_error)
+                             if variance is None else variance),
                 'sqrt_bias': np.hypot(bias, obs_error) * (1 + change[1]),
                 'nobs_used': nobs_used * (1 + change[2]),
                 'nobs_tossed': nobs_tossed * (1 - change[2]),
             }
             for stat, value in values.items():
                 self.records.append(Rec(expt, f'{sensor}_{stat}_GSIstage_{stage}', sensor, sat, t,
-                                        CREATED, list(np.full(channels.size, value))))
-            flags = [use(t, c) for c in channels] if callable(use) else [use] * channels.size
+                                        CREATED, list(np.broadcast_to(value, channels.shape))))
             self.records.append(Rec(expt, f'{sensor}_use_GSIstage_None', sensor, sat, t, CREATED,
                                     flags))
 
@@ -89,6 +92,8 @@ def figures(monkeypatch):
             suptitle=' '.join(fig._suptitle.get_text().split()),
             titles=[' '.join(ax.get_title().split()) for ax in fig.axes],
             panel_labels=[text.get_text() for ax in fig.axes for text in ax.texts],
+            ylabels=[ax.get_ylabel() for ax in fig.axes],
+            ylims=[ax.get_ylim() for ax in fig.axes],
             lines=[[(line.get_color(), line.get_linewidth(), line.get_linestyle(), line.get_ydata())
                     for line in ax.get_lines()] for ax in fig.axes],
             caption=caption.body())
@@ -157,6 +162,29 @@ def test_running_means_keep_their_original_line_styles(db, figures, monkeypatch,
                      (styles[SCOUT]['color'], styles[SCOUT]['lw'], ':'),
                      (styles[CFSR]['color'], 4 * styles[CFSR]['lw'], '-')}
     assert 'thin and dotted where its use flag is below 1' in figure['caption']
+
+
+@pytest.mark.parametrize('n15, metop_b, mean_limits, rms_limits', [
+    (dict(obs_error=4.), dict(obs_error=1.), (-2., 2.), (0., 12.)),
+    (dict(obs_error=4., use=-1), dict(obs_error=1., use=0), (-2., 2.), (0., 12.)),
+    (dict(obs_error=4., use=lambda t, c: 1 if t.day % 2 else -1), dict(obs_error=1., use=0),
+     (-2., 2.), (0., 12.)),
+    (dict(variance=np.nan), dict(variance=np.nan), (-0.25, 0.25), (0., 1.5)),
+    (dict(variance=np.inf), dict(obs_error=4., use=-1), (-2., 2.), (0., 12.)),
+], ids=['assimilated', 'passive', 'mixed', 'missing', 'non-finite'])
+def test_axes_span_the_largest_obs_error_sd_in_kelvin(db, figures, monkeypatch, tmp_path,
+                                                      n15, metop_b, mean_limits, rms_limits):
+    # default scaling (3): mean ±3/6 and RMS 0 to 3 times the largest |"variance"|, at least 0.5 K
+    db.add(SCOUT, 'amsua', 'n15', 0.1, **n15)
+    db.add(SCOUT, 'amsua', 'metop-b', -0.1, **metop_b)
+    run(monkeypatch, tmp_path, experiments=[SCOUT])
+    figure = figures['gsi_radiance_amsua_ch5_omb.png']
+    assert figure['ylims'][0::3] == [pytest.approx(mean_limits)] * 2
+    assert figure['ylims'][1::3] == [pytest.approx(rms_limits)] * 2
+    assert figure['ylabels'][:3] == ['Mean Ob - Bg (K)', 'RMS Ob - Bg (K)',
+                                     'Obs used (+), tossed (−)']
+    assert ('±0.5 and 0 to 3 times the largest observation error standard deviation of the '
+            'figure (at least 0.5 K)') in figure['caption']
 
 
 def test_radiance_figures_are_png_only_unless_asked(db, figures, monkeypatch, tmp_path):

@@ -408,8 +408,8 @@ class GSIRadianceFit2ObsFig(object):
                             title_width))
                     
                     # vertical axes labels (brightness temperature: in the figure title)
-                    axes[row, 0].set_ylabel(f'Mean {difference_str} (°C)')
-                    axes[row, 1].set_ylabel(f'RMS {difference_str} (°C)')
+                    axes[row, 0].set_ylabel(f'Mean {difference_str} (K)')
+                    axes[row, 1].set_ylabel(f'RMS {difference_str} (K)')
                     axes[row, 2].set_ylabel('Obs used (+), tossed (−)')
                     axes[row, 0].axhline(color=self.default_plot_color, lw=0.75)
                     axes[row, 2].axhline(color=self.default_plot_color, lw=0.75)
@@ -561,7 +561,7 @@ class GSIRadianceFit2ObsFig(object):
                                         index=timeseries_data.timestamp_dict[stat_label][sat_sensor]
                                     ).astype(float)
                                     
-                                    obs_err_var_timeseries = pd.Series(
+                                    obs_err_sd_timeseries = pd.Series(
                                         data=np.array(
                                             timeseries_dict[f'{sensor}_variance_GSIstage_{self.gsi_it}'].value_dict[
                                                 f'variance_GSIstage_{self.gsi_it}'][sat_sensor]
@@ -580,10 +580,11 @@ class GSIRadianceFit2ObsFig(object):
                                                 'use_GSIstage_None'][sat_sensor]
                                     ).astype(float)
 
+                                    # "variance" is GSI's obs-error SD (K), negative
+                                    # where the channel is passive (statsrad.f90)
+                                    obs_err_sd = np.abs(obs_err_sd_timeseries.to_numpy())
                                     max_yerr = np.max(
-                                        np.nan_to_num(
-                                            np.sqrt(obs_err_var_timeseries.values)
-                                        ),
+                                        obs_err_sd[np.isfinite(obs_err_sd)],
                                         initial=max_yerr
                                     )
                                     
@@ -872,7 +873,7 @@ class GSIRadianceFit2ObsFig(object):
                      "number of observations used). Observations used are counted up from zero "
                      "(+) and observations tossed down from zero (−). The mean and RMS axes span "
                      f"±{scaler / 6:g} and 0 to {scaler:g} times the largest observation error "
-                     "standard deviation of the figure (at least 0.5 °C)."),
+                     "standard deviation of the figure (at least 0.5 K)."),
             statistics=(f"{figure_style.running_mean_text(self.days_to_smooth, self.da_cycle, self.min_periods)} "
                         "Running means are thick and solid where the channel is assimilated, and thin and "
                         "dotted where its use flag is below 1 (monitored, not assimilated). Faint "
