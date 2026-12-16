@@ -9,15 +9,17 @@ $ python -m score_plotting.core_scripts.gsistats_plot_utils
 users shouldn't need to edit anything besides the arguments of run_line_plot(),
 which can be customized according to their needs
 
-Figures use the matplotlib style sheet CONFIG_FILE from the package's
-style_lib directory (CONFIG_PATH).
+Figures follow figure_style: they are drawn at the AMS full-page width, every
+series in its color_list color (by default the experiment colors of
+plot_config), solid and 1.5 pt wide as before (SERIES_STYLE), and saved with
+figure_style.save_figure, which writes the PNG (600 ppi) and the caption
+(.txt) side by side.
 
 for any questions, please feel free to contact Adam Schneider 
 (Adam.Schneider@noaa.gov)
 """
 
 import os
-import pathlib
 from datetime import datetime
 import warnings
 
@@ -26,16 +28,20 @@ from matplotlib import pyplot as plt
 import matplotlib.colors as mcolors
 import matplotlib.dates as mdates
 import colorcet as cc
+import pandas as pd
 
 from score_db import score_db_base
 
+from score_plotting.core_scripts import figure_style
 from score_plotting.core_scripts.gsistats_timeseries import GSIStatsTimeSeries
 
-CONFIG_PATH = os.path.join(
-        pathlib.Path(__file__).parent.parent.resolve(),
-        'style_lib'
-)
-CONFIG_FILE = 'agu_full.mplstyle'
+FIGURE_WIDTH = 'full'  # AMS full-page width, 6.5 in
+FIGURE_HEIGHT = 3.6  # in; taller when the legend needs it (save_comparison)
+LEGEND_ROW_HEIGHT = 0.15  # in per legend entry, at the style's 7 pt legend text
+FIGURE_MARGINS = 1.2  # in around the axes: title, rotated dates and axis label
+# Every series keeps its line style from before figure_style (matplotlib's
+# defaults): solid and 1.5 pt, not the style sheet's dash patterns and widths.
+SERIES_STYLE = {'ls': '-', 'lw': 1.5}
 
 friendly_names_dict={"scout_run_v1":"NOAA Scout Run", "NASA_GEOSIT_GSISTATS":"NASA GEOS-IT", "std_GSIstage_1":"STD", "bias_post_corr_GSIstage_1":"Bias"}
 
@@ -53,8 +59,8 @@ def run_line_plot(make_line_plot=True, select_array_metric_types=True,
         channel_list = None, 
         start_date = '1999-01-01 00:00:00',
         stop_date = '2024-12-01 00:00:00',
-        color_list = [['#E4002B', '#f2901f'], 
-                      ['#003087', '#0085CA'],
+        color_list = [['#FC3D21', '#003DF2'],  # GEOS-IT: NASA red, a NASA blue
+                      ['#000000', '#2E4B73'],  # scout-atm: black, a CU dark blue
                       ],
         stat_pair = ['std_GSIstage_1', 'bias_post_corr_GSIstage_1'],
         y_min = None, 
@@ -88,20 +94,18 @@ def run_line_plot(make_line_plot=True, select_array_metric_types=True,
         channel_list: channels to plot (None plots all channels)
         start_date, stop_date: time range ('YYYY-MM-DD HH:MM:SS')
         color_list: colors for each experiment: a [stat 1, stat 2] pair when
-            multi_stat is True, otherwise a single color
+            multi_stat is True, otherwise a single color. Each default pair
+            starts with the experiment's color, as in every figure (plot_config:
+            GEOS-IT NASA red, scout-atm black); the second colors keep the four
+            lines apart (CIE76 dE >= 20 for normal vision and color-vision
+            deficiencies, as drawn at alpha 0.6). Every line is solid and 1.5 pt
+            wide (SERIES_STYLE)
         stat_pair: the two statistics plotted when multi_stat is True
         y_min, y_max: optional vertical axis limits
-        output_directory: directory where the PNG files are written
+        output_directory: directory where the figures (PNG) and their
+            captions (.txt) are written
     """
     
-    style_file = os.path.join(
-            CONFIG_PATH,
-            CONFIG_FILE
-    )
-    if make_line_plot:
-        plt.style.use(style_file)
-        plt.rcParams['font.size'] = 20
-
     if not select_array_metric_types:
         array_metrics_list=['%_all_stats_%']
 
@@ -171,6 +175,47 @@ def get_colormap(cmap = cc.cm.CET_D1A, discrete_levels = 51, num_ticks=11,
     
     return(cmap_discrete, boundaries, norm, tick_positions)
 
+def describe(ax, what, experiment_list):
+    """Caption of a comparison figure: ``what`` it shows, the period of the lines
+    on ``ax`` and the experiments."""
+    times = [pd.DatetimeIndex(line.get_xdata()) for line in ax.get_lines()]
+    times = [t for t in times if len(t)]
+    period = (f'{min(t.min() for t in times):%Y-%m-%d} to '
+              f'{max(t.max() for t in times):%Y-%m-%d}' if times else 'no data')
+    names = ', '.join(friendly_names_dict.get(e, e) for e in experiment_list)
+    return figure_style.Caption(
+        summary=f'{what}, {period}.',
+        details=('Lines connect the values at the valid times of the statistics; the '
+                 'legend names each line.'),
+        data=(f'Experiments: {names}. GSI radiance statistics from the score-db '
+              'expt_array_metrics table (GSIStatsTimeSeries).'))
+
+def save_comparison(fig, plot_filepath, title, ylabel, what, experiment_list):
+    """Label, check and save a comparison figure with its caption, then close it.
+
+    The title is wrapped to the figure width; the legend keeps its place and
+    frame from before figure_style, and the figure grows taller than
+    FIGURE_HEIGHT when the legend needs it. figure_style.save_figure writes
+    the PNG at plot_filepath (600 ppi) and the caption (describe) side by
+    side.
+    """
+    ax = fig.gca()
+    ax.set_xlabel('Time Valid')
+    ax.set_ylabel(ylabel)
+    ax.set_title(figure_style.wrap(title, fig.get_size_inches()[0]))
+    legend = ax.legend(frameon=True)
+    entries = len(legend.get_texts())
+    fig.set_size_inches(fig.get_size_inches()[0],
+                        max(FIGURE_HEIGHT, entries * LEGEND_ROW_HEIGHT + FIGURE_MARGINS))
+
+    # Rotate x-axis labels for readability
+    ax.tick_params(axis='x', labelrotation=45)
+
+    figure_style.save_figure(fig, plot_filepath, describe(ax, what, experiment_list),
+                             allow_title=True)
+    plt.close(fig)
+    print(f"Plot saved: {plot_filepath}")
+
 def make_line_plot_multi_expt(timeseries_dict, experiment_list):
     """
     Plot time series for multiple experiments stored in a dictionary.
@@ -181,7 +226,7 @@ def make_line_plot_multi_expt(timeseries_dict, experiment_list):
     """
     
     # Prepare the plot
-    plt.figure(figsize=(10, 6))
+    figure_style.new_figure(FIGURE_WIDTH, FIGURE_HEIGHT)
 
     # Loop through each experiment name in experiment_list
     for experiment_name in experiment_list:
@@ -195,7 +240,7 @@ def make_line_plot_multi_expt(timeseries_dict, experiment_list):
 
 
             # Plot the data
-            plt.plot(time_valid, value, label=experiment_name)
+            plt.plot(time_valid, value, label=experiment_name, **SERIES_STYLE)
         else:
             print(f"No data found for experiment: {experiment_name}")
     
@@ -209,7 +254,6 @@ def make_line_plot_multi_expt(timeseries_dict, experiment_list):
     plt.xticks(rotation=45)
 
     # Show the plot
-    plt.tight_layout()
     plt.show()
 
 #This function plots all channels on the same plot, but each stat and sensor combo gets it's own plot
@@ -237,7 +281,7 @@ def plot_experiment_comparison(timeseries_dict, experiment_list, output_dir, cha
     for stat_label in statlabel_list:
         # Loop through each sensor_label in the sensorlabel_list
         for sensor_label in sensorlabel_list:
-            plt.figure(figsize=(16, 12), dpi=300)  # Create a new figure for each stat-sensor combination
+            fig = figure_style.new_figure(FIGURE_WIDTH, FIGURE_HEIGHT)  # Create a new figure for each stat-sensor combination
 
             # Loop through each experiment in the experiment list
             for i, experiment_name in enumerate(experiment_list):
@@ -256,7 +300,7 @@ def plot_experiment_comparison(timeseries_dict, experiment_list, output_dir, cha
                             experiment_label = experiment_name
                             if experiment_name in friendly_names_dict:
                                 experiment_label = friendly_names_dict[experiment_name]
-                            plt.plot(timestamps, values, label=f"{experiment_label} - Ch {channel}", alpha=0.6, color=color) #set plot for line or bar for bar or scatter for scatter
+                            plt.plot(timestamps, values, label=f"{experiment_label} - Ch {channel}", alpha=0.6, color=color, **SERIES_STYLE) #set plot for line or bar for bar or scatter for scatter
                         else:
                             print(f"No data for {stat_label}, {sensor_label} in experiment: {experiment_name}")
                 else:
@@ -266,28 +310,16 @@ def plot_experiment_comparison(timeseries_dict, experiment_list, output_dir, cha
             if y_min is not None or y_max is not None:
                 plt.ylim(y_min, y_max)
 
-            # Add labels and title for the plot
-            plt.xlabel('Time Valid', fontsize=18)
-            plt.ylabel(f'{stat_label}', fontsize=18)
+            # Add labels and title, then save the plot to the specified output directory
             if channel_list is None:
-                plt.title(f'Comparison of {stat_label} and {sensor_label} for {sensor_name} {sat_name} across Experiments', fontsize=18)
+                title = f'Comparison of {stat_label} and {sensor_label} for {sensor_name} {sat_name} across Experiments'
             else:
-                plt.title(f'Comparison of {stat_label} and {sensor_label} for {sensor_name} {sat_name} across Experiments for Channels {channel_list}', fontsize=18)
-            plt.legend(fontsize=20)
-
-            # Rotate x-axis labels for readability
-            plt.xticks(rotation=45, fontsize=20)
-            plt.yticks(fontsize=20)
-
-            # Save the plot to the specified output directory
+                title = f'Comparison of {stat_label} and {sensor_label} for {sensor_name} {sat_name} across Experiments for Channels {channel_list}'
             plot_filename = f'{stat_label}_{sensor_label}_comparison.png'
             plot_filepath = os.path.join(output_dir, plot_filename)
-            plt.savefig(plot_filepath)
-
-            # Close the plot after saving
-            plt.close()
-
-            print(f"Plot saved: {plot_filepath}")
+            save_comparison(fig, plot_filepath, title, f'{stat_label}',
+                            f'{stat_label} of {sensor_label} ({sensor_name} {sat_name}) for each '
+                            f'experiment and channel', experiment_list)
 
 #This function plots each channel, stat, sensor combo on it's own plot
 def plot_experiment_comparison_per_channel(timeseries_dict, experiment_list, output_dir, sensor_name, sat_name, expt_colors=None, y_min=None, y_max=None):
@@ -317,7 +349,7 @@ def plot_experiment_comparison_per_channel(timeseries_dict, experiment_list, out
         # Loop through each sensor_label in the sensorlabel_list
         for sensor_label in sensorlabel_list:
             for channel_label in channel_list:
-                plt.figure(figsize=(16, 12), dpi=300)  # Create a new figure for each stat-sensor-channel combination
+                fig = figure_style.new_figure(FIGURE_WIDTH, FIGURE_HEIGHT)  # Create a new figure for each stat-sensor-channel combination
 
                 # Loop through each experiment in the experiment list
                 for i, experiment_name in enumerate(experiment_list):
@@ -330,18 +362,12 @@ def plot_experiment_comparison_per_channel(timeseries_dict, experiment_list, out
                         values = timeseries_obj.value_dict.get(stat_label, {}).get(sensor_label, {}).get(channel_label, [])
                         # Check if data exists for the stat_label and sensor_label
                         if timestamps and values:
-                            time_range = (max(timestamps) - min(timestamps)).total_seconds()
-                            new_width = min(max(time_range / 50000, 12), 25)
-                            fig = plt.gcf()
-                            width, height = fig.get_size_inches()
-                            if new_width > width:
-                                    fig.set_size_inches(new_width, height)
                             # Plot the data for this experiment
                             color = expt_colors[i] if expt_colors else None
                             experiment_label = experiment_name
                             if experiment_name in friendly_names_dict:
                                 experiment_label = friendly_names_dict[experiment_name]
-                            plt.plot(timestamps, values, label=f"{experiment_label} - Ch {channel_label}", alpha=0.6, color=color) #set plot for line or bar for bar or scatter for scatter
+                            plt.plot(timestamps, values, label=f"{experiment_label} - Ch {channel_label}", alpha=0.6, color=color, **SERIES_STYLE) #set plot for line or bar for bar or scatter for scatter
                         else:
                             print(f"No data for {stat_label}, {sensor_label} in experiment: {experiment_name}")
                     else:
@@ -351,25 +377,14 @@ def plot_experiment_comparison_per_channel(timeseries_dict, experiment_list, out
                 if y_min is not None or y_max is not None:
                     plt.ylim(y_min, y_max)
 
-                # Add labels and title for the plot
-                plt.xlabel('Time Valid', fontsize=18)
-                plt.ylabel(f'{stat_label}', fontsize=18)
-                plt.title(f'Comparison of {stat_label} and {sensor_label} for {sensor_name} {sat_name} across Experiments for Channel {channel_label}', fontsize=18)
-                plt.legend(fontsize=20)
-
-                # Rotate x-axis labels for readability
-                plt.xticks(rotation=45, fontsize=20)
-                plt.yticks(fontsize=20)
-
-                # Save the plot to the specified output directory
+                # Add labels and title, then save the plot to the specified output directory
                 plot_filename = f'{stat_label}_{sensor_label}_{channel_label}_comparison.png'
                 plot_filepath = os.path.join(output_dir, plot_filename)
-                plt.savefig(plot_filepath)
-
-                # Close the plot after saving
-                plt.close()
-
-                print(f"Plot saved: {plot_filepath}")
+                save_comparison(fig, plot_filepath,
+                                f'Comparison of {stat_label} and {sensor_label} for {sensor_name} {sat_name} across Experiments for Channel {channel_label}',
+                                f'{stat_label}',
+                                f'{stat_label} of {sensor_label} ({sensor_name} {sat_name}) '
+                                f'channel {channel_label} for each experiment', experiment_list)
 
 #This function plots stat and sensor combos on the same plot wihtout regard to separate channels (expects channels averaged and a list of which channels are included for title)
 def plot_experiment_comparison_multi_stat(timeseries_dict, experiment_list, output_dir, channel_list, stat_pair, array_metrics_list, sensor_name, sat_name, line_colors=None, y_min=None, y_max=None):
@@ -401,7 +416,7 @@ def plot_experiment_comparison_multi_stat(timeseries_dict, experiment_list, outp
 
     # Loop through each sensor_label in the sensorlabel_list
     for sensor_label in sensorlabel_list:
-        plt.figure(figsize=(16, 12), dpi=300)  # Create a new figure for each sensor combination
+        fig = figure_style.new_figure(FIGURE_WIDTH, FIGURE_HEIGHT)  # Create a new figure for each sensor combination
 
         # Loop through each experiment in the experiment list
         for i, experiment_name in enumerate(experiment_list):
@@ -429,7 +444,7 @@ def plot_experiment_comparison_multi_stat(timeseries_dict, experiment_list, outp
                                 experiment_label = friendly_names_dict[experiment_name]
                             if stat_label in friendly_names_dict:
                                 stat_friendly = friendly_names_dict[stat_label]
-                            plt.plot(time_valid, value, label=f'{experiment_label} - {stat_friendly}', color=color, alpha=0.6)
+                            plt.plot(time_valid, value, label=f'{experiment_label} - {stat_friendly}', color=color, alpha=0.6, **SERIES_STYLE)
                         else:
                             print(f"No data for {stat_label}, {sensor_label} in experiment: {experiment_name}")
                     else:
@@ -441,25 +456,15 @@ def plot_experiment_comparison_multi_stat(timeseries_dict, experiment_list, outp
         if y_min is not None or y_max is not None:
             plt.ylim(y_min, y_max)
 
-        # Add labels and title for the plot
-        plt.xlabel('Time Valid', fontsize=18)
-        plt.ylabel(f'Statistic Values', fontsize=18)
-        plt.title(f'{stat_pair[0]} and {stat_pair[1]} for {sensor_name} {sat_name} and Channel(s) {channel_list}', fontsize=18)
-        plt.legend(fontsize=20)
-
-        #Rotate x-axis labels for readability
-        plt.xticks(rotation=45, fontsize=20)
-        plt.yticks(fontsize=20)
-
-        # Save the plot to the specified output directory
+        # Add labels and title, then save the plot to the specified output directory
         plot_filename = f'{sensor_label}_comparison_{stat_pair[0]}_{stat_pair[1]}.png'
         plot_filepath = os.path.join(output_dir, plot_filename)
-        plt.savefig(plot_filepath)
-
-        # Close the plot after saving
-        plt.close()
-
-        print(f"Plot saved: {plot_filepath}")
+        save_comparison(fig, plot_filepath,
+                        f'{stat_pair[0]} and {stat_pair[1]} for {sensor_name} {sat_name} and Channel(s) {channel_list}',
+                        'Statistic Values',
+                        f'{stat_pair[0]} and {stat_pair[1]} of {sensor_label} ({sensor_name} '
+                        f'{sat_name}), channel(s) {channel_list}, for each experiment',
+                        experiment_list)
 
 #This function plots stat, sensor, and channels all on the same plot 
 def plot_experiment_comparison_multi_stat_all_channel(timeseries_dict, experiment_list, output_dir, stat_pair, array_metrics_list, sensor_name, sat_name, line_colors=None, y_min=None, y_max=None):
@@ -492,7 +497,7 @@ def plot_experiment_comparison_multi_stat_all_channel(timeseries_dict, experimen
 
     # Loop through each sensor_label in the sensorlabel_list
     for sensor_label in sensorlabel_list:
-        plt.figure(figsize=(16, 12), dpi=300)  # Create a new figure for each sensor combination
+        fig = figure_style.new_figure(FIGURE_WIDTH, FIGURE_HEIGHT)  # Create a new figure for each sensor combination
 
         for channel in channel_list:
             # Loop through each experiment in the experiment list
@@ -512,12 +517,6 @@ def plot_experiment_comparison_multi_stat_all_channel(timeseries_dict, experimen
                             value = timeseries_obj.value_dict.get(stat_label, {}).get(sensor_label, {}).get(channel, [])
                             # Check if data exists for the stat_label and sensor_label
                             if time_valid and value:
-                                time_range = (max(time_valid) - min(time_valid)).total_seconds()
-                                new_width = min(max(time_range / 50000, 12), 25)
-                                fig = plt.gcf()
-                                width, height = fig.get_size_inches()
-                                if new_width > width:
-                                        fig.set_size_inches(new_width, height)
                                 # Plot the data for this experiment and stat_label with custom color
                                 color = line_colors[i][j] if line_colors else None
                                 experiment_label = experiment_name
@@ -526,7 +525,7 @@ def plot_experiment_comparison_multi_stat_all_channel(timeseries_dict, experimen
                                     experiment_label = friendly_names_dict[experiment_name]
                                 if stat_label in friendly_names_dict:
                                     stat_friendly = friendly_names_dict[stat_label]
-                                plt.plot(time_valid, value, label=f'{experiment_label} - {stat_friendly} - Ch {channel}', color=color, alpha=0.6)
+                                plt.plot(time_valid, value, label=f'{experiment_label} - {stat_friendly} - Ch {channel}', color=color, alpha=0.6, **SERIES_STYLE)
                             else:
                                 print(f"No data for {stat_label}, {sensor_label}, {channel} in experiment: {experiment_name}")
                         else:
@@ -538,25 +537,14 @@ def plot_experiment_comparison_multi_stat_all_channel(timeseries_dict, experimen
         if y_min is not None or y_max is not None:
             plt.ylim(y_min, y_max)
 
-        # Add labels and title for the plot
-        plt.xlabel('Time Valid', fontsize=18)
-        plt.ylabel(f'Statistic Values', fontsize=18)
-        plt.title(f'{stat_pair[0]} and {stat_pair[1]} for {sensor_name} {sat_name} and Channel(s) {channel_list}', fontsize=18)
-        plt.legend(fontsize=20)
-
-        #Rotate x-axis labels for readability
-        plt.xticks(rotation=45, fontsize=20)
-        plt.yticks(fontsize=20)
-
-        # Save the plot to the specified output directory
+        # Add labels and title, then save the plot to the specified output directory
         plot_filename = f'{sensor_label}_comparison_{stat_pair[0]}_{stat_pair[1]}.png'
         plot_filepath = os.path.join(output_dir, plot_filename)
-        plt.savefig(plot_filepath)
-
-        # Close the plot after saving
-        plt.close()
-
-        print(f"Plot saved: {plot_filepath}")
+        save_comparison(fig, plot_filepath,
+                        f'{stat_pair[0]} and {stat_pair[1]} for {sensor_name} {sat_name} and Channel(s) {channel_list}',
+                        'Statistic Values',
+                        f'{stat_pair[0]} and {stat_pair[1]} of {sensor_label} ({sensor_name} '
+                        f'{sat_name}) for each experiment and channel', experiment_list)
 
 #This function plots stat and sensor combos on the same plot but each channel receives it's own plot
 def plot_experiment_comparison_multi_stat_per_channel(timeseries_dict, experiment_list, output_dir, stat_pair, array_metrics_list, sensor_name, sat_name, line_colors=None, y_min=None, y_max=None):
@@ -590,7 +578,7 @@ def plot_experiment_comparison_multi_stat_per_channel(timeseries_dict, experimen
     for channel in channel_list:
         # Loop through each sensor_label in the sensorlabel_list
         for sensor_label in sensorlabel_list:
-            plt.figure(figsize=(16, 12), dpi=300)  # Create a new figure for each sensor combination
+            fig = figure_style.new_figure(FIGURE_WIDTH, FIGURE_HEIGHT)  # Create a new figure for each sensor combination
 
             # Loop through each experiment in the experiment list
             for i, experiment_name in enumerate(experiment_list):
@@ -609,12 +597,6 @@ def plot_experiment_comparison_multi_stat_per_channel(timeseries_dict, experimen
                             value = timeseries_obj.value_dict.get(stat_label, {}).get(sensor_label, {}).get(channel, [])
                             # Check if data exists for the stat_label and sensor_label
                             if time_valid and value:
-                                time_range = (max(time_valid) - min(time_valid)).total_seconds()
-                                new_width = min(max(time_range / 50000, 12), 25)
-                                fig = plt.gcf()
-                                width, height = fig.get_size_inches()
-                                if new_width > width:
-                                        fig.set_size_inches(new_width, height)
                                 # Plot the data for this experiment and stat_label with custom color
                                 color = line_colors[i][j] if line_colors else None
                                 experiment_label = experiment_name
@@ -623,7 +605,7 @@ def plot_experiment_comparison_multi_stat_per_channel(timeseries_dict, experimen
                                     experiment_label = friendly_names_dict[experiment_name]
                                 if stat_label in friendly_names_dict:
                                     stat_friendly = friendly_names_dict[stat_label]
-                                plt.plot(time_valid, value, label=f'{experiment_label} - {stat_friendly}', color=color, alpha=0.6)
+                                plt.plot(time_valid, value, label=f'{experiment_label} - {stat_friendly}', color=color, alpha=0.6, **SERIES_STYLE)
                             else:
                                 print(f"No data for {stat_label}, {sensor_label}, {channel} in experiment: {experiment_name}")
                         else:
@@ -635,25 +617,14 @@ def plot_experiment_comparison_multi_stat_per_channel(timeseries_dict, experimen
             if y_min is not None or y_max is not None:
                 plt.ylim(y_min, y_max)
 
-            # Add labels and title for the plot
-            plt.xlabel('Time Valid', fontsize=18)
-            plt.ylabel(f'Statistic Values', fontsize=18)
-            plt.title(f'{stat_pair[0]} and {stat_pair[1]} for {sensor_name} {sat_name} Channel {channel}', fontsize=18)
-            plt.legend(fontsize=20)
-
-            #Rotate x-axis labels for readability
-            plt.xticks(rotation=45, fontsize=20)
-            plt.yticks(fontsize=20)
-
-            # Save the plot to the specified output directory
+            # Add labels and title, then save the plot to the specified output directory
             plot_filename = f'{sensor_label}_ch{channel}_comparison_{stat_pair[0]}_{stat_pair[1]}.png'
             plot_filepath = os.path.join(output_dir, plot_filename)
-            plt.savefig(plot_filepath)
-
-            # Close the plot after saving
-            plt.close()
-
-            print(f"Plot saved: {plot_filepath}")
+            save_comparison(fig, plot_filepath,
+                            f'{stat_pair[0]} and {stat_pair[1]} for {sensor_name} {sat_name} Channel {channel}',
+                            'Statistic Values',
+                            f'{stat_pair[0]} and {stat_pair[1]} of {sensor_label} ({sensor_name} '
+                            f'{sat_name}) channel {channel} for each experiment', experiment_list)
 
 
 def main():

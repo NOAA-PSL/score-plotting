@@ -11,14 +11,18 @@
 # experiments: appended to each figure's experiment list, in this order.
 #   key    = experiment name as stored in score-db
 #   label  = friendly name shown on figures (required)
-#   color  = line color (required); pick one not already in use
+#   color  = line color (required): NOAA colors for NOAA runs, NASA red for
+#            NASA runs, CU Boulder or CIRES colors for the scout runs. It must
+#            have at least 3:1 contrast on white and differ from the colors of
+#            the other experiments by CIE76 dE >= 20 for normal vision and every
+#            color-vision deficiency (tests/test_plot_config.py checks this).
 #   optional: color2, marker, ls, lw, ls2, zorder  (matplotlib style keys)
 #   optional: figures: [conv, radiance, soca]  (default: all three)
 # ---------------------------------------------------------------------------
 experiments:
   3dvar_coupledreanl_scoutrun_v2_overlap:
     label: scout-2-overlap
-    color: '#7b3294'
+    color: '#CC79A7'
 
 # ---------------------------------------------------------------------------
 # streams: name -> figure time window, run in this order by the sbatch scripts.
@@ -28,6 +32,10 @@ experiments:
 #   soca: {start, stop}  optional override for the SOCA (ocean) figures only
 #   conv_pressure_bin_experiments: optional pair for the conv pressure-level
 #     figures (they compare exactly two experiments; default scout-2 vs CFSR)
+#   obs_usage: {experiment, start, stop}  optional: draw the observation usage
+#     dashboard of this experiment (EXPERIMENT_NAME of the score-monitoring
+#     workflow that records it) for the stream's months; start and stop
+#     optionally override the stream's dates
 # Figures are written to <output_dir>_<stream>.
 # ---------------------------------------------------------------------------
 streams:
@@ -64,3 +72,5 @@ streams:
     conv_pressure_bin_experiments:
       - 3dvar_coupledreanl_scoutrun_v2_overlap
       - 3dvar_coupledreanl_scoutrun_v2
+    obs_usage:
+      experiment: 3dvar_coupledreanl_scoutrun_v2_overlap

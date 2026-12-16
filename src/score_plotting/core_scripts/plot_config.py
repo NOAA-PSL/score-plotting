@@ -13,8 +13,18 @@ DEFAULT_PATH = pathlib.Path(__file__).resolve().parent.parent / 'plot_config.yam
 
 STYLE_DEFAULTS = {'marker': '+', 'ls': '-', 'lw': 0.5, 'ls2': '--', 'zorder': 3}
 
+# Experiment colors that are too dark for the dark theme (--dark_theme), and
+# their replacements there: NOAA dark blue (GDAS), NOAA Fisheries deep coral
+# (CFSR), black (scout-atm) and CU dark gray (scout-2-osst, SFS). With the other
+# experiment colors, any two differ by CIE76 dE >= 20 for normal vision and
+# every color-vision deficiency, also from the dark background
+# (tests/test_plot_config.py).
+DARK_THEME_COLORS = {'#003087': '#FFFFFF', '#901200': '#B1DC6B', '#000000': '#B500FF',
+                     '#565A5C': '#97FF00'}
+
 GSI_FIGURES = ('conv', 'radiance')
 SOCA_FIGURES = ('soca',)
+OBS_USAGE_FIGURES = ('obs_usage',)
 
 def load():
     """Return the parsed plot_config.yaml (or the file named by $SCORE_PLOTTING_CONFIG)."""
@@ -41,12 +51,19 @@ def _timestamp(value, default_time):
 
 def stream_dates(stream, figure):
     """Return (start_date, stop_date) strings for a stream and figure type
-    ('conv', 'radiance', or 'soca').
+    ('conv', 'radiance', 'soca' or 'obs_usage').
+
+    The stream's optional 'soca' or 'obs_usage' block overrides start and stop
+    for that figure type.
     """
     entry = dict(get_stream(stream))
     if figure in SOCA_FIGURES:
         entry.update(entry.get('soca') or {})
         default_time = '12:00:00'
+    elif figure in OBS_USAGE_FIGURES:
+        override = entry.get('obs_usage') or {}
+        entry.update({key: override[key] for key in ('start', 'stop') if key in override})
+        default_time = '00:00:00'
     elif figure in GSI_FIGURES:
         default_time = '00:00:00'
     else:
@@ -73,3 +90,13 @@ def add_experiments(config_dict, friendly_names_dict, figure):
         if name not in config_dict['experiment_list']:
             config_dict['experiment_list'].append(name)
     return config_dict, friendly_names_dict
+
+
+def use_dark_theme_colors(config_dict):
+    """Replace the experiment colors of DARK_THEME_COLORS ('color' and 'color2' of
+    config_dict['experiment_plot_dict']) for the dark theme. Returns config_dict."""
+    for style in config_dict['experiment_plot_dict'].values():
+        for key in ('color', 'color2'):
+            if key in style:
+                style[key] = DARK_THEME_COLORS.get(str(style[key]).upper(), style[key])
+    return config_dict

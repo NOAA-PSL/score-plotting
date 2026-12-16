@@ -5,7 +5,7 @@ from datetime import datetime
 
 import pytest
 
-from score_plotting.core_scripts import plot_config, plot_stream
+from score_plotting.core_scripts import figure_style, plot_config, plot_stream
 from score_plotting.core_scripts import plot_gsi_conv_fit_to_obs as conv
 from score_plotting.core_scripts import plot_gsi_conv_fit_to_obs_scout_v2 as conv_v2
 from score_plotting.core_scripts import plot_gsi_radiance_fit_to_obs as radiance
@@ -100,3 +100,47 @@ def test_production_config_is_valid(monkeypatch):
             start, stop = (datetime.strptime(d, '%Y-%m-%d %H:%M:%S')
                            for d in plot_config.stream_dates(stream, figure))
             assert start < stop, (stream, figure)
+
+
+VISION = (None, 'protanopia', 'deuteranopia', 'tritanopia')
+
+
+def plotted_colors(module, dark=False):
+    """Colors of the experiments a figure plots by default, by experiment."""
+    config_dict = module.config()[0]
+    if dark:
+        plot_config.use_dark_theme_colors(config_dict)
+    styles = config_dict['experiment_plot_dict']
+    return {name: str(styles[name]['color']).upper() for name in config_dict['experiment_list']}
+
+
+@pytest.fixture
+def production_config(tmp_path, monkeypatch):
+    monkeypatch.delenv('SCORE_PLOTTING_CONFIG', raising=False)
+    monkeypatch.setattr(sys, 'argv', ['prog', str(tmp_path)])
+
+
+@pytest.mark.parametrize('module', [conv, radiance, soca])
+def test_experiment_colors_are_accessible(production_config, module):
+    light = sorted(set(plotted_colors(module).values()))
+    assert min(figure_style.contrast_ratio(c) for c in light) >= 3
+    assert min(figure_style.min_color_difference(light, v) for v in VISION) >= 20
+    dark = sorted(set(plotted_colors(module, dark=True).values()))
+    assert min(figure_style.contrast_ratio(c, figure_style.BACKGROUND) for c in dark) >= 3
+    assert min(figure_style.min_color_difference([*dark, figure_style.BACKGROUND], v)
+               for v in VISION) >= 20
+
+
+def test_each_experiment_has_one_color_in_every_figure(production_config):
+    colors = {}
+    for module in (conv, radiance, soca):
+        for name, color in plotted_colors(module).items():
+            colors.setdefault(name, set()).add(color)
+    assert {name: c for name, c in colors.items() if len(c) > 1} == {}
+
+
+def test_cfsr_and_gdas_have_their_own_colors(production_config):
+    for module in (conv, radiance):
+        for dark in (False, True):
+            colors = plotted_colors(module, dark)
+            assert colors['cfsr'] != colors['GDAS']
