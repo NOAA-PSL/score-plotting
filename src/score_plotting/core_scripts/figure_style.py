@@ -454,10 +454,17 @@ def fit_titles(fig):
     """Re-wrap title lines wider than their panel (the figure, for the suptitle).
 
     wrap() estimates text widths; this measures them after the layout, so no
-    title runs into the next panel or off the figure.
+    title runs into the next panel or off the figure. Constrained layout can take
+    several passes to settle (a legend wider than its panel narrows the panels
+    on each pass), so the panel widths are measured once they stop changing.
     """
-    fig.draw_without_rendering()
-    renderer = fig.canvas.get_renderer()
+    widths = None
+    for _ in range(20):
+        fig.draw_without_rendering()
+        renderer = fig.canvas.get_renderer()
+        previous, widths = widths, [ax.get_window_extent(renderer).width for ax in fig.axes]
+        if previous is not None and np.allclose(previous, widths, atol=0.1):
+            break
     pairs = [(t, ax.get_window_extent(renderer).width) for ax in fig.axes
              for t in (ax.title, ax._left_title, ax._right_title)]
     if fig._suptitle is not None:
