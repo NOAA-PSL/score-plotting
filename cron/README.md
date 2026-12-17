@@ -213,8 +213,10 @@ cycle to `$OBS_USAGE_ARCHIVE_DIR/<EXPERIMENT_NAME>/`. Every morning,
 `plot_obs_usage_dashboard` draws, for each stream in `plot_config.yaml` with an
 `obs_usage: {experiment: ...}` entry (now `overlap`), the monthly overview and
 one page per month in `figures/obs_usage_dashboard_<stream>/`. It redraws only
-pages whose records changed (`--changed-only`), and skips streams with no
-records yet, so it can be scheduled before the workflow runs. It needs
+pages whose records or dashboard code changed (`--changed-only`). The job fails
+if a stream's experiment has no records in the archive (it leaves that stream's
+old figures in place and draws the other streams), so schedule it after the
+workflow has recorded the stream's first cycles. It needs
 `$SCORE_MONITORING_DIR` to be on a branch with #39 (e.g. its production branch
 after #43).
 

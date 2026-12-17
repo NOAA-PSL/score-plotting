@@ -275,10 +275,16 @@ def test_obs_usage_dashboard_for_the_overlap_stream(dashboard):
     assert calls == [common + ' --resolution month', common + ' --resolution cycle']
 
 
-def test_obs_usage_skips_streams_without_experiment_or_records(dashboard, capsys):
+def test_obs_usage_skips_streams_without_experiment(dashboard, capsys):
     assert plot_stream.run_obs_usage('2023', ['/out']) is None
-    assert plot_stream.run_obs_usage('overlap', ['/out']) is None
-    assert 'no obs usage records' in capsys.readouterr().out
+    assert 'no obs_usage experiment' in capsys.readouterr().out
+    assert not dashboard[1].exists()
+
+
+def test_obs_usage_fails_without_records(dashboard):
+    """A missing archive fails the job instead of leaving old figures in place."""
+    with pytest.raises(SystemExit, match='no obs usage records.*dashboard not updated'):
+        plot_stream.run_obs_usage('overlap', ['/out'])
     assert not dashboard[1].exists()
 
 
