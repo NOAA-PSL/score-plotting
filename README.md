@@ -92,6 +92,16 @@ an edited copy with `export SCORE_PLOTTING_CONFIG=/path/to/plot_config.yaml`.
 * **Add a stream**: add an entry under `streams:`. The sbatch scripts loop over every
   stream and write figures to `<output_dir>_<stream>`.
 
+The surface-pressure time series (`fit_psfc_data`) use common bias and RMS
+scales across rows, streams, and GSI stages, with a zero-based count axis per
+row. The preview limits are ±1.5 hPa for bias and 0–2.5 hPa for RMS. Before
+finalizing them, compare the finite per-cycle values of the full-period
+`all` row in O–B and O–A and round outward as needed; do not size the axes
+from an individual observation type. Axis labels flag off-scale values,
+including those visible only in the per-cycle traces.
+Scalar GSI time-series curves use experiment colors, not markers, to
+identify experiments. Radiance still uses line patterns for channel usage.
+
 Run one figure type for one stream by hand with:
 ```sh
 $ python -m score_plotting.core_scripts.plot_stream list     # show stream names

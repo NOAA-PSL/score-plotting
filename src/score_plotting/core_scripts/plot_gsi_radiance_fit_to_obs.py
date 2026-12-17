@@ -265,6 +265,8 @@ class GSIRadianceFit2ObsFig(object):
         else:
             self.default_plot_color = figure_style.CU['black']
             self.fill_color = figure_style.CU['light_gray']
+        for style in self.config_dict['experiment_plot_dict'].values():
+            style['color'] = plot_config.gsi_timeseries_color(style, self.dark_theme)
         self.days_to_smooth = days_to_smooth
 
         self.window_size = pd.Timedelta(hours=HOURS_PER_DAY * days_to_smooth)

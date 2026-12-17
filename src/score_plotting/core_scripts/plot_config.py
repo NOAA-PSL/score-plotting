@@ -22,6 +22,14 @@ STYLE_DEFAULTS = {'marker': '+', 'ls': '-', 'lw': 0.5, 'ls2': '--', 'zorder': 3}
 DARK_THEME_COLORS = {'#003087': '#FFFFFF', '#901200': '#B1DC6B', '#000000': '#B500FF',
                      '#565A5C': '#97FF00'}
 
+# Scalar GSI time series distinguish runs that share a historical color.
+# Keep that historical palette for pressure-bin, seasonal and ocean figures.
+GSI_TIMESERIES_COLORS = {
+    '3dvar_coupledreanl_scoutrun_v1_test1': ('#410F46', '#64FFB4'),
+    '3dvar_coupledreanl_scoutrun_v2_osst': ('#1E6441', '#97FF00'),
+    '3dvar_coupledreanl_scoutrun_sfsv3': ('#9173FF', '#A0415F'),
+}
+
 GSI_FIGURES = ('conv', 'radiance')
 SOCA_FIGURES = ('soca',)
 OBS_USAGE_FIGURES = ('obs_usage',)
@@ -80,6 +88,10 @@ def add_experiments(config_dict, friendly_names_dict, figure):
     then color2 = color, then any style keys given in the YAML.
     Returns (config_dict, friendly_names_dict), updated in place.
     """
+    if figure in GSI_FIGURES:
+        for name, colors in GSI_TIMESERIES_COLORS.items():
+            if name in config_dict['experiment_plot_dict']:
+                config_dict['experiment_plot_dict'][name]['timeseries_colors'] = colors
     for name, settings in (load().get('experiments') or {}).items():
         settings = dict(settings)
         if figure not in settings.pop('figures', (*GSI_FIGURES, *SOCA_FIGURES)):
@@ -90,6 +102,12 @@ def add_experiments(config_dict, friendly_names_dict, figure):
         if name not in config_dict['experiment_list']:
             config_dict['experiment_list'].append(name)
     return config_dict, friendly_names_dict
+
+
+def gsi_timeseries_color(style, dark=False):
+    """Scalar GSI line color, with explicit YAML styles taking precedence."""
+    colors = style.get('timeseries_colors')
+    return colors[int(dark)] if colors else style['color']
 
 
 def use_dark_theme_colors(config_dict):
