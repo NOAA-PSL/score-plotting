@@ -147,7 +147,7 @@ def test_line_figure_keeps_the_experiment_line_styles_at_full_width(db, figures,
     assert figure['size'][0] == pytest.approx(6.5) and figure['inside'] and figure['title_clear']
     assert figure['labels'] == []  # no panel letters on web figures
     fig = figure['fig']
-    assert [ax.get_ylabel() for ax in fig.axes[:3]] == ['Bias (mb)', 'RMS (mb)', 'Obs assimilated']
+    assert [ax.get_ylabel() for ax in fig.axes[:3]] == ['Bias (hPa)', 'RMS (hPa)', 'Obs assimilated']
     # the experiment legend in the left panel of every row, none below the panels
     assert fig.legends == []
     assert [[t.get_text() for t in ax.get_legend().get_texts()] if ax.get_legend() else None
@@ -178,6 +178,54 @@ def test_line_figure_keeps_the_experiment_line_styles_at_full_width(db, figures,
     assert DB_NAME not in caption
     assert (figure['facecolor'] == conv.figure_style.BACKGROUND.lower()) == (theme == 'dark')
     assert (tmp_path / 'gdas_gsi_conv_asm_fit_psfc_data_omb.txt').read_text().strip() == caption
+
+
+@pytest.mark.parametrize(('stage', 'fit'), [(1, 'omb'), (2, 'oma')])
+def test_surface_pressure_keeps_common_axes_and_flags_cycle_excursions(db, figures, monkeypatch,
+                                                                      stage, fit):
+    duration = cycles(LINE_START, LINE_STOP, 6)
+    missing, high, low = duration[110], duration[140], duration[160]
+    monkeypatch.setattr(sys, 'argv', [*sys.argv, '--gsi_stage', str(stage)])
+    for expt in ('scout_run_v1', SCOUT):
+        db.add(expt, 'fit_psfc_data', 'all', 'pressure sensor, multiple', 'all',
+               [t for t in duration if t != missing], 0., 1.4, 8000., unit='mb', stage=stage)
+        db.add(expt, 'fit_psfc_data', 182, 'splash-level dropsonde', 'ADPSFC',
+               duration, 0., 1.5, 200., unit='mb', stage=stage)
+    spikes = {('bias', high): 4.0, ('rms', high): 6.0, ('bias', low): -5.0}
+    db.scalar = [
+        row._replace(value=spikes.get((row.name.split('_')[0], row.time_valid), row.value))
+        if '_182_' in row.name else row for row in db.scalar
+    ]
+
+    conv.prun(experiment_list=['scout_run_v1', SCOUT], sensor_list=['all', 182],
+              start_date=LINE_START, stop_date=LINE_STOP)
+    figure = figures[f'gdas_gsi_conv_asm_fit_psfc_data_{fit}.png']
+    all_bias, all_rms, all_count, splash_bias, splash_rms, splash_count = figure['fig'].axes
+    assert all_bias.get_ylim() == splash_bias.get_ylim() == (-1.5, 1.5)
+    assert all_rms.get_ylim() == splash_rms.get_ylim() == (0., 2.5)
+    assert all_count.get_ylim()[0] == splash_count.get_ylim()[0] == 0.
+    assert all_count.get_ylim()[1] > splash_count.get_ylim()[1]
+    assert 'Axis labels flag values outside those limits' in figure['caption']
+    assert all(line.get_marker() in ('None', 'none') for ax in figure['fig'].axes for line in ax.lines)
+    assert all_bias.get_ylabel() == 'Bias (hPa)'
+    assert all_rms.get_ylabel() == 'RMS (hPa)'
+    assert splash_bias.get_ylabel().endswith('\nOff scale: above and below')
+    assert splash_rms.get_ylabel().endswith('\nOff scale: above')
+    for ax, spike in ((splash_bias, 4.), (splash_rms, 6.)):
+        raw, smoothed = (line for line in ax.lines if line.get_alpha() in (0.1, 1.0)
+                         and mcolors.to_hex(line.get_color()) == '#000000')
+        pos = pd.DatetimeIndex(raw.get_xdata()).get_loc(high)
+        assert raw.get_ydata()[pos] == spike
+        assert smoothed.get_ydata()[pos] < ax.get_ylim()[1]
+
+    raw, smoothed = all_bias.lines[:2]
+    times = pd.DatetimeIndex(raw.get_xdata())
+    gap = times.get_loc(missing)
+    assert np.isnan(raw.get_ydata()[gap])
+    assert np.isnan(smoothed.get_ydata()[gap - 15:gap + 16]).all()
+    assert np.isfinite(smoothed.get_ydata()[gap - 20])
+    assert np.isfinite(smoothed.get_ydata()[gap + 20])
+    assert figure['inside'] and figure['title_clear']
 
 
 def test_pressure_bin_figures_label_differences_and_data(db, figures, monkeypatch,

@@ -44,6 +44,24 @@ PRESSURE_TITLE_HEIGHT = 0.6  # time-pressure figures: the three-line figure titl
 SEASON_ROW_HEIGHT = 1.9  # seasonal figures: one season of profile panels
 SEASON_TITLE_HEIGHT = 0.7  # seasonal figures: the four-line figure title
 MINUS = '\N{MINUS SIGN}'  # in the labels of the difference panels
+PSFC_VARIABLE = 'fit_psfc_data'
+# Preview bounds, pending a check of the full-period aggregate ("all") row.
+PSFC_BIAS_LIMITS = (-1.5, 1.5)
+PSFC_RMS_LIMITS = (0., 2.5)
+
+
+def set_psfc_limits(ax, limits):
+    """Flag off-scale data in the axis label, without changing either trace."""
+    ax.set_ylim(*limits)
+    below = above = False
+    for line in ax.lines:
+        values = np.asarray(line.get_ydata())
+        values = values[np.isfinite(values)]
+        below |= np.any(values < limits[0])
+        above |= np.any(values > limits[1])
+    if below or above:
+        direction = 'above and below' if above and below else 'above' if above else 'below'
+        ax.set_ylabel(f'{ax.get_ylabel()}\nOff scale: {direction}')
 
 def config():
     """Add experiment name entries to experiment_list and
@@ -642,7 +660,8 @@ class GSIConvFit2ObsFig(object):
                         self.plot_data(axes_row, variable, sensor, metric_unit=data_frame_to_show.metric_unit.values[0],
                                        iterator=iterator)
                         
-                        self.config_fig(ncols, axes_row, sensor, data_frame_to_show, iterator=iterator)
+                        self.config_fig(ncols, axes_row, sensor, data_frame_to_show, iterator=iterator,
+                                        fixed_psfc=variable == PSFC_VARIABLE and not self.array)
         
                         if self.array:
                             self.finalize_fig(variable, sensor, data_frame_to_show,
@@ -738,7 +757,8 @@ class GSIConvFit2ObsFig(object):
                 fig_title = 'seasonal_' + fig_title
             figure_style.save_figure(self.fig, os.path.join(output_dir, fig_title),
                                      self.describe(sensor, data_frame_to_show, downloaded,
-                                                   do_seasons=do_seasons),
+                                                   do_seasons=do_seasons,
+                                                   fixed_psfc=variable == PSFC_VARIABLE and not self.array),
                                      allow_title=True, statistics=True)
         plt.close(self.fig)
 
@@ -768,7 +788,8 @@ class GSIConvFit2ObsFig(object):
             return f"{window}; no data common to the experiments"
         return f"{window}; data {cycles[0]:%Y-%m-%d %H} UTC to {cycles[-1]:%Y-%m-%d %H} UTC"
 
-    def describe(self, sensor, data_frame_to_show, downloaded=None, do_seasons=False):
+    def describe(self, sensor, data_frame_to_show, downloaded=None, do_seasons=False,
+                 fixed_psfc=False):
         """Caption (figure_style.Caption) of the current figure.
 
         Summary: the GSI fit (O-B for GSI stage 1, O-A for stage >= 2), the metric
@@ -786,6 +807,7 @@ class GSIConvFit2ObsFig(object):
                 observation platform).
             downloaded: download time shown in the title, or None.
             do_seasons: describe the seasonal figure.
+            fixed_psfc: describe the shared surface-pressure axes and excursion flags.
         """
         state, short = ('analysis', 'O-A') if self.gsi_it >= 2 else ('background', 'O-B')
         start, stop = self.config_dict['start_date'][:10], self.config_dict['stop_date'][:10]
@@ -797,16 +819,22 @@ class GSIConvFit2ObsFig(object):
         source = (f"Metrics from score-db{f', downloaded {downloaded}' if downloaded else ''}.")
 
         if not self.array:
+            limits_text = (
+                f" Bias and RMS use fixed limits of {PSFC_BIAS_LIMITS[0]:g} to "
+                f"{PSFC_BIAS_LIMITS[1]:g} hPa and {PSFC_RMS_LIMITS[0]:g} to "
+                f"{PSFC_RMS_LIMITS[1]:g} hPa. Axis labels flag values outside those limits, "
+                "including per-cycle values; counts start at zero." if fixed_psfc else "")
+            legend = "styles" if fixed_psfc else "colors and line widths"
             return figure_style.Caption(
                 summary=(f"{fit}, window {start} to {stop}: bias (mean {short}; left), RMS of "
                          f"{short} (center) and number of observations assimilated (right) of "
                          "each experiment, one row per observation type: "
                          f"{', '.join(self.observation_types)}."),
-                details=("The experiments are overlaid in each panel, in the colors and line "
-                         "widths of the legend in the left panel of each row; a horizontal line "
+                details=(f"The experiments are overlaid in each panel, in the {legend} "
+                         "of the legend in the left panel of each row; a horizontal line "
                          "marks zero bias. "
                          "All lines are statistics of assimilated (used) observations; the figure "
-                         "shows no unused observations."),
+                         f"shows no unused observations.{limits_text}"),
                 statistics=(f"{figure_style.running_mean_text(self.days_to_smooth, self.da_cycle, self.min_periods)} "
                             "No significance tests."),
                 data=f"Experiments: {shown or 'none'}. {source}")
@@ -887,7 +915,8 @@ class GSIConvFit2ObsFig(object):
                         "significance tests."),
             data=data)
     
-    def config_fig(self, ncols, axes_row, sensor, data_frame_to_show, iterator=None, nmetrics=3):
+    def config_fig(self, ncols, axes_row, sensor, data_frame_to_show, iterator=None, nmetrics=3,
+                   fixed_psfc=False):
         """Set the titles, labels, ticks and axis scales of one instrument's panels.
 
         With pressure bins, the nmetrics * iterator panel rows from axes_row get
@@ -909,6 +938,7 @@ class GSIConvFit2ObsFig(object):
                 observation platform).
             iterator: panel rows per metric (pressure-bin figures).
             nmetrics: number of metrics (pressure-bin figures).
+            fixed_psfc: apply the shared scalar surface-pressure axes and excursion flags.
         """
         # subplot titles
         if self.array:
@@ -977,10 +1007,15 @@ class GSIConvFit2ObsFig(object):
                 self.axes[axes_row, col_idx].xaxis.set_minor_locator(self.month_locator)
                 
             # vertical axes labels (the metric long name is in the figure title)
-            units = figure_style.units(data_frame_to_show.metric_unit.values[0])
+            units = 'hPa' if fixed_psfc else figure_style.units(data_frame_to_show.metric_unit.values[0])
             self.axes[axes_row, 0].set_ylabel(f'Bias ({units})')
             self.axes[axes_row, 1].set_ylabel(f'RMS ({units})')
             self.axes[axes_row, 2].set_ylabel('Obs assimilated')
+
+            if fixed_psfc:
+                set_psfc_limits(self.axes[axes_row, 0], PSFC_BIAS_LIMITS)
+                set_psfc_limits(self.axes[axes_row, 1], PSFC_RMS_LIMITS)
+                self.axes[axes_row, 2].set_ylim(bottom=0)
 
             if self.dark_theme:
                 self.axes[axes_row, 0].axhline(color='#A2A4A3', lw=0.5)
@@ -1158,6 +1193,15 @@ class GSIConvFit2ObsFig(object):
                 self.axes[season_row_map[season], axes_col].set_yticks([100, 200, 400, 600, 1000])
             self.axes[season_row_map[season], axes_col].get_yaxis().set_major_formatter(plt.ScalarFormatter())
     
+    def plot_scalar_series(self, ax, raw, smoothed, experiment, alpha):
+        style = self.config_dict['experiment_plot_dict'][experiment]
+        color = plot_config.gsi_timeseries_color(style, self.dark_theme)
+        ax.plot(raw.index, raw.values, marker='none', color=color, alpha=alpha,
+                lw=0.5, ls='-', zorder=2)
+        ax.plot(smoothed.index, smoothed.values, marker='none', color=color, alpha=1.0,
+                lw=4. * style['lw'], ls=style['ls'], label=self.friendly_names_dict[experiment],
+                zorder=3)
+
     def plot_data(self, axes_row, variable, sensor, metric_unit=None,
                      alpha_foreground=0.9,
                      alpha_background=0.1,
@@ -1334,34 +1378,8 @@ class GSIConvFit2ObsFig(object):
                         elif experiment_idx > 1:
                             warnings.warn("inter-experiment differences not supported for more than two experiments")
                     elif not do_seasons:
-                    
-                        self.axes[axes_row, 0].plot(
-                            bias_timeseries.index,
-                            bias_timeseries.values,
-                            marker='none',
-                            color=self.config_dict['experiment_plot_dict']
-                                [experiment]['color'],
-                            alpha=alpha_background,
-                            lw=0.5,
-                            ls='-',
-                            zorder=2
-                        )
-                        
-                        self.axes[axes_row, 0].plot(
-                            mean_values_smooth.index,
-                            mean_values_smooth.values,
-                            marker='none',
-                            color=self.config_dict['experiment_plot_dict']
-                                [experiment]['color'],
-                            alpha=1.0,
-                            lw=4.*self.config_dict['experiment_plot_dict']
-                                [experiment]['lw'],
-                            ls=self.config_dict['experiment_plot_dict']
-                                [experiment]['ls'],
-                            label=self.friendly_names_dict[experiment],
-                            zorder=3
-                        )
-
+                        self.plot_scalar_series(self.axes[axes_row, 0], bias_timeseries,
+                                                mean_values_smooth, experiment, alpha_background)
                         # framed: the data may lie under the legend
                         self.axes[axes_row, 0].legend(loc='best', frameon=True)
                 
@@ -1464,32 +1482,8 @@ class GSIConvFit2ObsFig(object):
                             warnings.warn("inter-experiment differences not supported for more than two experiments")
                         
                     elif not do_seasons:
-                        self.axes[axes_row, 1].plot(
-                            rmse_timeseries.index,
-                            rmse_timeseries.values,
-                            marker='none',
-                            color=self.config_dict['experiment_plot_dict']
-                                [experiment]['color'],
-                            alpha=alpha_background,
-                            lw=0.5,
-                            ls='-',
-                            zorder=2
-                        )
-                        
-                        self.axes[axes_row, 1].plot(
-                            rmse_values_smooth.index,
-                            rmse_values_smooth.values,
-                            marker='none',
-                            color=self.config_dict['experiment_plot_dict']
-                                [experiment]['color'],
-                            alpha=1.0,
-                            lw=4.*self.config_dict['experiment_plot_dict']
-                                [experiment]['lw'],
-                            ls=self.config_dict['experiment_plot_dict']
-                                [experiment]['ls'],
-                            label=self.friendly_names_dict[experiment],
-                            zorder=3
-                        )
+                        self.plot_scalar_series(self.axes[axes_row, 1], rmse_timeseries,
+                                                rmse_values_smooth, experiment, alpha_background)
                                         
                 elif metric.split('_')[0] == 'count' and sensor in timeseries_data.timestamp_dict[metric].keys() and len(timestamp_arr) > 0:
                     if self.array:
@@ -1580,31 +1574,8 @@ class GSIConvFit2ObsFig(object):
                             warnings.warn("inter-experiment differences not supported for more than two experiments")
                         
                     elif not do_seasons:
-                        self.axes[axes_row, 2].plot(
-                            nobs_used_timeseries.index,
-                            nobs_used_timeseries.values,
-                            marker='none',
-                            color=self.config_dict['experiment_plot_dict']
-                                [experiment]['color'],
-                            alpha=alpha_background,
-                            lw=0.5,
-                            ls='-',
-                            zorder=2
-                        )
-                        
-                        self.axes[axes_row, 2].plot(
-                            nobs_used_smooth.index,
-                            nobs_used_smooth.values,
-                            marker='none',
-                            color=self.config_dict['experiment_plot_dict']
-                                [experiment]['color'],
-                            alpha=1.0,
-                            lw=4.*self.config_dict['experiment_plot_dict']
-                                [experiment]['lw'],
-                            ls=self.config_dict['experiment_plot_dict']
-                                [experiment]['ls'],
-                            label=f"{self.friendly_names_dict[experiment]}",
-                            zorder=3)
+                        self.plot_scalar_series(self.axes[axes_row, 2], nobs_used_timeseries,
+                                                nobs_used_smooth, experiment, alpha_background)
             
             experiment_idx += 1                
 
