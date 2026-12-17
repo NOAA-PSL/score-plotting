@@ -18,7 +18,7 @@ Rec = namedtuple('Rec', ['expt_name', 'metric_name', 'metric_instrument_name', '
                          'time_valid', 'created_at', 'value'])
 
 SCOUT, CFSR = '3dvar_coupledreanl_scoutrun_v2', 'cfsr'
-SCOUT_ATM, SCOUT_OSST = 'scout_run_v1', '3dvar_coupledreanl_scoutrun_v2_osst'  # dark colors
+OSST = '3dvar_coupledreanl_scoutrun_v2_osst'
 START, STOP = '2020-01-01 00:00:00', '2020-02-29 18:00:00'
 TIMES = pd.date_range(START, STOP, freq='6h')
 CREATED = datetime(2026, 1, 1)
@@ -92,7 +92,9 @@ def figures(monkeypatch):
             panel_labels=[text.get_text() for ax in fig.axes for text in ax.texts],
             lines=[[(line.get_color(), line.get_linewidth(), line.get_linestyle(), line.get_ydata())
                     for line in ax.get_lines()] for ax in fig.axes],
-            axes=fig.axes,
+            markers={line.get_marker() for ax in fig.axes for line in ax.get_lines()},
+            legend={text.get_text(): line.get_color() for ax in fig.axes if ax.get_legend()
+                    for text, line in zip(ax.get_legend().get_texts(), ax.get_legend().get_lines())},
             caption=caption.body())
         return save_figure(fig, path, caption, **kwargs)
 
@@ -148,73 +150,18 @@ def test_analysis_fit_keeps_its_file_name(db, figures, monkeypatch, tmp_path):
 
 def test_running_means_keep_their_original_line_styles(db, figures, monkeypatch, tmp_path):
     # thick solid: channel assimilated; thin dotted: monitored only (use flag below 1)
-    db.add(SCOUT, 'amsua', 'n15', 0.1, use=-1)
-    db.add(CFSR, 'amsua', 'n15', 0.2, use=1)
-    run(monkeypatch, tmp_path)
+    db.add(OSST, 'amsua', 'n15', 0.1, use=-1)
+    db.add('scout_run_v1', 'amsua', 'n15', 0.2, use=1)
+    run(monkeypatch, tmp_path, experiments=(OSST, 'scout_run_v1'))
     figure = figures['gsi_radiance_amsua_ch5_omb.png']
-    styles = radiance.config()[0]['experiment_plot_dict']
     drawn = {(color, width, ls) for color, width, ls, y in figure['lines'][0]
              if np.isfinite(y).any()}
     assert drawn == {(radiance.figure_style.CU['black'], 0.75, '-'),  # zero line
-                     (styles[SCOUT]['color'], styles[SCOUT]['lw'], ':'),
-                     (styles[CFSR]['color'], 4 * styles[CFSR]['lw'], '-')}
+                     ('#1E6441', 0.5, ':'),
+                     ('#000000', 2., '-')}
+    assert figure['markers'] <= {'None', 'none'}
+    assert figure['legend'] == {'scout-2-osst': '#1E6441', 'scout-atm': '#000000'}
     assert 'thin and dotted where its use flag is below 1' in figure['caption']
-
-
-def marked_times(line):
-    """Times of the markers that ``line`` draws (none where its values are NaN)."""
-    every = line.get_markevery()
-    if line.get_marker() in ('none', 'None', '', None) or every is None:
-        return set()
-    shown = np.asarray(every, bool) & np.isfinite(np.asarray(line.get_ydata(), float))
-    return set(np.asarray(line.get_xdata())[shown])
-
-
-def test_dark_scout_runs_get_distinct_markers_that_show_where_they_coincide(
-        db, figures, monkeypatch, tmp_path):
-    # the same values: the running means of scout-atm (black) and scout-2-osst (dark gray)
-    # coincide, as on NOAA-14 in the SSU channel 3 figures
-    db.add(SCOUT_ATM, 'amsua', 'n15', 0.1)
-    db.add(SCOUT_OSST, 'amsua', 'n15', 0.1)
-    db.add(CFSR, 'amsua', 'n15', 0.2)
-    run(monkeypatch, tmp_path, experiments=(SCOUT_ATM, SCOUT_OSST, CFSR))
-    figure = figures['gsi_radiance_amsua_ch5_omb.png']
-    names = radiance.config()[1]
-    atm, osst, cfsr = (names[e] for e in (SCOUT_ATM, SCOUT_OSST, CFSR))
-    for ax in figure['axes']:
-        means = {line.get_label(): line for line in ax.get_lines()}  # labelled: running means
-        assert means[cfsr].get_marker() == 'none'
-        assert means[atm].get_marker() not in ('none', 'None', '')
-        assert means[osst].get_marker() not in ('none', 'None', '', means[atm].get_marker())
-        # sparse, and at other times than those of the other experiment
-        assert 0 < len(marked_times(means[atm])) <= 12
-        assert 0 < len(marked_times(means[osst])) <= 12
-        assert not marked_times(means[atm]) & marked_times(means[osst])
-    means = {line.get_label(): line for line in figure['axes'][0].get_lines()}
-    legend = figure['axes'][0].get_legend()
-    for text, handle in zip(legend.get_texts(), legend.get_lines()):
-        assert handle.get_marker() == means[text.get_text()].get_marker()
-        assert handle.get_linestyle() == means[text.get_text()].get_linestyle() == '-'
-    assert [text.get_text() for text in legend.get_texts()] == [atm, osst, cfsr]
-    assert 'Hollow markers (see legend) set apart experiments drawn in similar colors' in \
-        figure['caption']
-
-
-def test_marked_monitored_channels_stay_dotted(db, figures, monkeypatch, tmp_path):
-    db.add(SCOUT_ATM, 'amsua', 'n15', 0.1, use=-1)
-    db.add(SCOUT_OSST, 'amsua', 'n15', 0.1)
-    run(monkeypatch, tmp_path, experiments=(SCOUT_ATM, SCOUT_OSST))
-    figure = figures['gsi_radiance_amsua_ch5_omb.png']
-    styles = radiance.config()[0]['experiment_plot_dict']
-    drawn = {(line.get_color(), line.get_linestyle()): line
-             for line in figure['axes'][0].get_lines()
-             if line.get_zorder() == 3  # running means
-             and np.isfinite(np.asarray(line.get_ydata(), float)).any()}
-    monitored = drawn[(styles[SCOUT_ATM]['color'], ':')]
-    assimilated = drawn[(styles[SCOUT_OSST]['color'], '-')]
-    assert monitored.get_marker() not in ('none', 'None', '', assimilated.get_marker())
-    assert marked_times(monitored) and marked_times(assimilated)
-    assert (styles[SCOUT_ATM]['color'], '-') not in drawn
 
 
 def test_radiance_figures_are_png_only_unless_asked(db, figures, monkeypatch, tmp_path):

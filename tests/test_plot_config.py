@@ -3,6 +3,7 @@
 import sys
 from datetime import datetime
 
+from matplotlib.colors import to_hex
 import pytest
 
 from score_plotting.core_scripts import figure_style, plot_config, plot_stream
@@ -137,6 +138,28 @@ def test_each_experiment_has_one_color_in_every_figure(production_config):
         for name, color in plotted_colors(module).items():
             colors.setdefault(name, set()).add(color)
     assert {name: c for name, c in colors.items() if len(c) > 1} == {}
+
+
+@pytest.mark.parametrize('dark', [False, True])
+def test_gsi_time_series_palette_keeps_distinct_experiment_identities(production_config, dark):
+    palettes = []
+    for module in (conv, radiance):
+        cfg, names = module.config()
+        if dark:
+            plot_config.use_dark_theme_colors(cfg)
+        colors = {names[e]: to_hex(plot_config.gsi_timeseries_color(cfg['experiment_plot_dict'][e], dark))
+                  for e in cfg['experiment_list']}
+        assert len(set(colors.values())) == len(colors), colors
+        bg = figure_style.BACKGROUND if dark else '#FFFFFF'
+        assert min(figure_style.contrast_ratio(c, bg) for c in colors.values()) >= 3
+        for pair in [('scout-1', 'scout-2'), ('scout-2-osst', 'SFSv0.3'),
+                     ('scout-atm', 'scout-2-osst')]:
+            pair_colors = [colors[e] for e in pair]
+            assert min(figure_style.min_color_difference(pair_colors, v) for v in VISION) >= 20
+            a, b = figure_style.lightness(pair_colors)
+            assert abs(a - b) >= 18  # preserve luminance separation in grayscale
+        palettes.append(colors)
+    assert palettes[0] == palettes[1]
 
 
 def test_cfsr_and_gdas_have_their_own_colors(production_config):
