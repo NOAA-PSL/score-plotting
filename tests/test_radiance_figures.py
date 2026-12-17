@@ -18,6 +18,7 @@ Rec = namedtuple('Rec', ['expt_name', 'metric_name', 'metric_instrument_name', '
                          'time_valid', 'created_at', 'value'])
 
 SCOUT, CFSR = '3dvar_coupledreanl_scoutrun_v2', 'cfsr'
+OSST = '3dvar_coupledreanl_scoutrun_v2_osst'
 START, STOP = '2020-01-01 00:00:00', '2020-02-29 18:00:00'
 TIMES = pd.date_range(START, STOP, freq='6h')
 CREATED = datetime(2026, 1, 1)
@@ -91,6 +92,9 @@ def figures(monkeypatch):
             panel_labels=[text.get_text() for ax in fig.axes for text in ax.texts],
             lines=[[(line.get_color(), line.get_linewidth(), line.get_linestyle(), line.get_ydata())
                     for line in ax.get_lines()] for ax in fig.axes],
+            markers={line.get_marker() for ax in fig.axes for line in ax.get_lines()},
+            legend={text.get_text(): line.get_color() for ax in fig.axes if ax.get_legend()
+                    for text, line in zip(ax.get_legend().get_texts(), ax.get_legend().get_lines())},
             caption=caption.body())
         return save_figure(fig, path, caption, **kwargs)
 
@@ -146,16 +150,17 @@ def test_analysis_fit_keeps_its_file_name(db, figures, monkeypatch, tmp_path):
 
 def test_running_means_keep_their_original_line_styles(db, figures, monkeypatch, tmp_path):
     # thick solid: channel assimilated; thin dotted: monitored only (use flag below 1)
-    db.add(SCOUT, 'amsua', 'n15', 0.1, use=-1)
-    db.add(CFSR, 'amsua', 'n15', 0.2, use=1)
-    run(monkeypatch, tmp_path)
+    db.add(OSST, 'amsua', 'n15', 0.1, use=-1)
+    db.add('scout_run_v1', 'amsua', 'n15', 0.2, use=1)
+    run(monkeypatch, tmp_path, experiments=(OSST, 'scout_run_v1'))
     figure = figures['gsi_radiance_amsua_ch5_omb.png']
-    styles = radiance.config()[0]['experiment_plot_dict']
     drawn = {(color, width, ls) for color, width, ls, y in figure['lines'][0]
              if np.isfinite(y).any()}
     assert drawn == {(radiance.figure_style.CU['black'], 0.75, '-'),  # zero line
-                     (styles[SCOUT]['color'], styles[SCOUT]['lw'], ':'),
-                     (styles[CFSR]['color'], 4 * styles[CFSR]['lw'], '-')}
+                     ('#1E6441', 0.5, ':'),
+                     ('#000000', 2., '-')}
+    assert figure['markers'] <= {'None', 'none'}
+    assert figure['legend'] == {'scout-2-osst': '#1E6441', 'scout-atm': '#000000'}
     assert 'thin and dotted where its use flag is below 1' in figure['caption']
 
 
