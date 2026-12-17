@@ -72,8 +72,10 @@ def obs_usage_months(stream):
 def run_obs_usage(stream, args):
     """Draw a stream's observation usage dashboard; args are [dashboard options] output_dir.
 
-    Does nothing (returns None) if the stream has no obs_usage experiment or no
-    records have been archived for it yet; otherwise returns the dashboard commands.
+    Does nothing (returns None) if the stream has no obs_usage experiment, and
+    exits with an error if the experiment has no records in the archive (a moved
+    or missing archive must not leave the old figures looking current);
+    otherwise returns the dashboard commands.
     The figures are PNGs for the web unless $SCORE_FIGURE_FORMATS (e.g. "png pdf")
     or a --format option says otherwise.
     """
@@ -92,8 +94,8 @@ def run_obs_usage(stream, args):
     results = os.getenv('SCORE_PLOTTING_RESULTS', '/media/darr/results')
     archive = os.getenv('OBS_USAGE_ARCHIVE_DIR') or os.path.join(results, 'obs_usage_archive')
     if not os.path.isdir(os.path.join(os.path.expanduser(archive), experiment)):
-        print(f'stream {stream}: no obs usage records for {experiment} in {archive} yet; skipped')
-        return None
+        sys.exit(f'stream {stream}: no obs usage records for {experiment} in {archive}; '
+                 'dashboard not updated')
     start, end = obs_usage_months(stream)
     label = ((plot_config.load().get('experiments') or {}).get(experiment) or {}).get('label')
     formats = os.getenv('SCORE_FIGURE_FORMATS', 'png').replace(',', ' ').split()
