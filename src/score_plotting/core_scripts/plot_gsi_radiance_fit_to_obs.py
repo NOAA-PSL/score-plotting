@@ -30,6 +30,17 @@ LABEL_WIDTH = 0.6  # in: tick labels and label left of each panel
 # Radiance makes thousands of figures a day: PNG only unless $SCORE_FIGURE_FORMATS says
 # otherwise (a PDF would add about 2 MB and 5 s per figure)
 FIGURE_FORMATS = 'png'
+# Running means of experiments drawn in the same or nearly the same color also get a marker
+# (shape, and phase as a fraction of the marker spacing), so that they can be told apart in
+# grayscale and where they coincide. Dashes stay reserved for monitored channels (dotted).
+EXPERIMENT_MARKERS = {
+    'scout_run_v1': ('o', 0.),  # black
+    '3dvar_coupledreanl_scoutrun_v2_osst': ('s', 1 / 2),  # dark gray, as the two below
+    '3dvar_coupledreanl_scoutrun_sfsv3': ('D', 1 / 4),
+    '3dvar_coupledreanl_scoutrun_test3restart_v22': ('^', 3 / 4),
+}
+MARKERS_PER_PANEL = 10  # markers of each of these experiments along the time axis
+MARKER_SIZE = 4.5  # pt
 
 def config():
     """Add experiment name entries to experiment_list and
@@ -284,6 +295,22 @@ class GSIRadianceFit2ObsFig(object):
                 freq = pd.Timedelta(hours = self.da_cycle)
             )
         )
+
+    def marker_style(self, experiment, times):
+        """Marker keywords of the running means of ``experiment``, drawn at ``times``.
+
+        Experiments in EXPERIMENT_MARKERS get hollow markers at MARKERS_PER_PANEL times of
+        the time grid, shifted by their phase, so that coincident running means still show
+        the markers of each; the legend shows the same markers. Other experiments get none.
+        """
+        if experiment not in EXPERIMENT_MARKERS:
+            return dict(marker='none')
+        marker, phase = EXPERIMENT_MARKERS[experiment]
+        grid = self.time_domain.index
+        step = max(len(grid) // MARKERS_PER_PANEL, 1)
+        return dict(marker=marker, markersize=MARKER_SIZE, markeredgewidth=0.75,
+                    markerfacecolor=plt.rcParams['axes.facecolor'],
+                    markevery=np.asarray(times.isin(grid[int(phase * step)::step])))
     
     def build_timeseries(self, interactive_figure=False,
                          da_cycle = 6., # hours
@@ -348,7 +375,9 @@ class GSIRadianceFit2ObsFig(object):
         (positive) and tossed (negative) of every experiment, with centered running means
         (window_size, min_periods) over the values of each cycle. Running means are solid
         and 4 times the experiment's 'lw' wide where the channel is assimilated, and dotted
-        and 'lw' wide where its use flag is below 1 (monitored, not assimilated).
+        and 'lw' wide where its use flag is below 1 (monitored, not assimilated). Running means
+        of the experiments in EXPERIMENT_MARKERS (similar colors) also get sparse markers
+        (marker_style).
 
         Figures are drawn at the AMS full-page width (figure_style), ROW_HEIGHT inches per
         row, with the experiment legend in the left panel of each row and no panel letters.
@@ -521,7 +550,7 @@ class GSIRadianceFit2ObsFig(object):
                                         mean_values_smooth.where(
                                             use_flag_timeseries < 1
                                         ).values,
-                                        marker='none',
+                                        **self.marker_style(experiment, mean_values_smooth.index),
                                         color=self.config_dict['experiment_plot_dict']
                                             [experiment]['color'],
                                         alpha=alpha_foreground,
@@ -536,7 +565,7 @@ class GSIRadianceFit2ObsFig(object):
                                         mean_values_smooth.where(
                                             use_flag_timeseries > 0
                                         ).values,
-                                        marker='none',
+                                        **self.marker_style(experiment, mean_values_smooth.index),
                                         color=self.config_dict['experiment_plot_dict']
                                             [experiment]['color'],
                                         alpha=1.0,
@@ -618,7 +647,7 @@ class GSIRadianceFit2ObsFig(object):
                                         rmse_values_smooth.where(
                                             use_flag_timeseries < 1
                                         ).values,
-                                        marker='none',
+                                        **self.marker_style(experiment, rmse_values_smooth.index),
                                         color=self.config_dict['experiment_plot_dict']
                                             [experiment]['color'],
                                         alpha=alpha_foreground,
@@ -633,7 +662,7 @@ class GSIRadianceFit2ObsFig(object):
                                         rmse_values_smooth.where(
                                             use_flag_timeseries > 0
                                         ),
-                                        marker='none',
+                                        **self.marker_style(experiment, rmse_values_smooth.index),
                                         color=self.config_dict['experiment_plot_dict']
                                             [experiment]['color'],
                                         alpha=1.0,
@@ -701,7 +730,7 @@ class GSIRadianceFit2ObsFig(object):
                                         nobs_used_smooth.where(
                                             use_flag_timeseries < 1
                                         ).values,
-                                        marker='none',
+                                        **self.marker_style(experiment, nobs_used_smooth.index),
                                         color=self.config_dict['experiment_plot_dict']
                                             [experiment]['color'],
                                         alpha=alpha_foreground,
@@ -716,7 +745,7 @@ class GSIRadianceFit2ObsFig(object):
                                         nobs_used_smooth.where(
                                             use_flag_timeseries > 0
                                         ).values,
-                                        marker='none',
+                                        **self.marker_style(experiment, nobs_used_smooth.index),
                                         color=self.config_dict['experiment_plot_dict']
                                             [experiment]['color'],
                                         alpha=1.0,
@@ -782,7 +811,7 @@ class GSIRadianceFit2ObsFig(object):
                                         -1. * nobs_tossed_smooth.where(
                                             use_flag_timeseries < 1
                                         ).values,
-                                        marker='none',
+                                        **self.marker_style(experiment, nobs_tossed_smooth.index),
                                         color=self.config_dict['experiment_plot_dict']
                                             [experiment]['color'],
                                         alpha=alpha_foreground,
@@ -798,7 +827,7 @@ class GSIRadianceFit2ObsFig(object):
                                         -1. * nobs_tossed_smooth.where(
                                             use_flag_timeseries > 0
                                         ).values,
-                                        marker='none',
+                                        **self.marker_style(experiment, nobs_tossed_smooth.index),
                                         color=self.config_dict['experiment_plot_dict']
                                             [experiment]['color'],
                                         alpha=1.0,
@@ -858,6 +887,8 @@ class GSIRadianceFit2ObsFig(object):
         fit, state = ('O−A', 'analysis') if self.gsi_it >= 2 else ('O−B', 'background')
         names = ', '.join(self.friendly_names_dict[e] for e in self.experiment_timeseries_dict
                           if e in self.plotted_experiments) or 'none'
+        markers = ("Hollow markers (see legend) set apart experiments drawn in similar colors. "
+                   if self.plotted_experiments & EXPERIMENT_MARKERS.keys() else "")
         start, stop = self.config_dict['start_date'][:10], self.config_dict['stop_date'][:10]
         scaler = self.yaxis_obs_err_scaler
         return figure_style.Caption(
@@ -875,7 +906,8 @@ class GSIRadianceFit2ObsFig(object):
                      "standard deviation of the figure (at least 0.5 °C)."),
             statistics=(f"{figure_style.running_mean_text(self.days_to_smooth, self.da_cycle, self.min_periods)} "
                         "Running means are thick and solid where the channel is assimilated, and thin and "
-                        "dotted where its use flag is below 1 (monitored, not assimilated). Faint "
+                        "dotted where its use flag is below 1 (monitored, not assimilated). "
+                        f"{markers}Faint "
                         "thin lines are the values of each cycle. No significance tests."),
             data=(f"Experiments: {names}. Metrics from score-db"
                   f"{f', downloaded {downloaded}' if downloaded else ''}."))
